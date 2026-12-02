@@ -316,7 +316,22 @@ def _gerar_pdf(secoes_data: list, nome_fornecedor: str, total_geral: float) -> b
 
     doc.build(story)
     buf.seek(0)
-    return buf.read()
+    raw = buf.read()
+    try:
+        from pypdf import PdfReader, PdfWriter
+        reader = PdfReader(io.BytesIO(raw))
+        writer = PdfWriter()
+        for page in reader.pages:
+            if (page.extract_text() or "").strip():
+                writer.add_page(page)
+        if len(writer.pages) > 0:
+            out = io.BytesIO()
+            writer.write(out)
+            out.seek(0)
+            return out.read()
+    except Exception:
+        pass
+    return raw
 
 
 # ── UI principal ──────────────────────────────────────────────────────────────
