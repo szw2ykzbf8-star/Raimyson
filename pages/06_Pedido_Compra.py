@@ -209,7 +209,7 @@ def _gerar_pdf(secoes_data: list, nome_fornecedor: str, total_geral: float) -> b
     )
 
     styles = getSampleStyleSheet()
-    s_title  = ParagraphStyle("ptitle",  parent=styles["Heading2"], fontSize=13, spaceAfter=2)
+    s_title  = ParagraphStyle("ptitle",  parent=styles["Normal"], fontSize=13, fontName="Helvetica-Bold", spaceAfter=2, spaceBefore=0, keepWithNext=0)
     s_h3     = ParagraphStyle("ph3",     parent=styles["Heading3"], fontSize=10, spaceBefore=10, spaceAfter=4)
     s_normal = ParagraphStyle("pnormal", parent=styles["Normal"],   fontSize=9,  leading=13)
     s_small  = ParagraphStyle("psmall",  parent=styles["Normal"],   fontSize=8,  leading=11)
