@@ -9,6 +9,16 @@ usuario = requer_permissao("pedidos")
 
 st.title("📋 Solicitações de Compra")
 
+if st.session_state.get("force_refresh_produtos"):
+    st.cache_data.clear()
+    del st.session_state["force_refresh_produtos"]
+
+_col_hdr, _col_btn = st.columns([8, 1])
+with _col_btn:
+    if st.button("🔄", help="Atualizar lista de produtos", use_container_width=True, key="btn_refresh_pedidos"):
+        st.cache_data.clear()
+        st.rerun()
+
 df_produtos = ler_df("produtos")
 df_pedidos  = ler_df("pedidos")
 df_itens    = ler_df("itens_pedido")
@@ -384,16 +394,17 @@ with tab_importar:
         fill_cat    = PatternFill("solid", fgColor="F2F2F2")
         bold_italic = Font(bold=True, italic=True, size=10)
 
-        # Agrupa por categoria (somente produtos ativos — inativos já excluídos)
+        # Agrupa por categoria (mesma ordem do formulário: _cats_presentes)
         col_cat = "categoria" if "categoria" in produtos_ativos.columns else None
         if col_cat:
-            categorias_ordem = produtos_ativos[col_cat].fillna("Sem categoria").unique().tolist()
+            categorias_ordem = [c if c else "Sem categoria" for c in _cats_presentes]
         else:
             categorias_ordem = ["Produtos"]
 
         for cat in categorias_ordem:
             if col_cat:
-                grupo = produtos_ativos[produtos_ativos[col_cat].fillna("Sem categoria") == cat]
+                cat_filter = "" if cat == "Sem categoria" else cat
+                grupo = produtos_ativos[produtos_ativos[col_cat].fillna("") == cat_filter]
             else:
                 grupo = produtos_ativos
 

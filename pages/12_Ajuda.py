@@ -398,6 +398,7 @@ if "📋 Solicitações" in ti:
 - Cada edição registra automaticamente quem editou e quando — essa informação aparece abaixo da lista de itens da solicitação.
 - O botão **💾 Salvar rascunho** por categoria (aba Nova Solicitação) guarda as quantidades na sessão atual. O rascunho é limpo automaticamente após o envio bem-sucedido.
 - Os produtos exibidos são apenas os que estão com cadastro **ativo**. Se um produto não aparecer na lista, verifique se ele está ativo no módulo de Produtos.
+- Se você acabou de cadastrar um produto e ele não aparece na lista, clique no botão **🔄** no canto superior direito da página para forçar a atualização dos dados.
             """)
 
 
