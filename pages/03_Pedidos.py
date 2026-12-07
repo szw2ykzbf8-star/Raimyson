@@ -21,24 +21,6 @@ with _col_btn:
 
 df_produtos = ler_df("produtos")
 
-with st.expander("🔍 Diagnóstico (temporário)", expanded=False):
-    st.write(f"**Total linhas em df_produtos:** {len(df_produtos)}")
-    if not df_produtos.empty:
-        _inter = df_produtos[df_produtos["descricao"].str.contains("inter", case=False, na=False)]
-        if not _inter.empty:
-            st.write("**Produto 'inter' encontrado em df_produtos:**")
-            st.dataframe(_inter[["id","descricao","ativo","categoria"]])
-        else:
-            st.write("**'inter' NÃO está em df_produtos**")
-        st.write(f"**Colunas:** {list(df_produtos.columns)}")
-    _pa = (
-        df_produtos[df_produtos["ativo"].astype(str).str.upper().isin(["TRUE","1","SIM"])].copy()
-        if not df_produtos.empty else pd.DataFrame()
-    )
-    st.write(f"**Produtos ativos:** {len(_pa)}")
-    if "categoria" in _pa.columns:
-        st.write(f"**Categorias nos ativos:** {sorted(_pa['categoria'].fillna('').unique().tolist())}")
-    st.write(f"**ler_categorias():** {ler_categorias()}")
 df_pedidos  = ler_df("pedidos")
 df_itens    = ler_df("itens_pedido")
 
@@ -77,7 +59,7 @@ if not produtos_ativos.empty:
     produtos_ativos["categoria"] = produtos_ativos["categoria"].fillna("").astype(str).str.strip()
     produtos_ativos = produtos_ativos.sort_values(
         "descricao", key=lambda x: x.str.lower(), ignore_index=True
-    ).drop_duplicates(subset=["id"], keep="first")
+    ).drop_duplicates(subset=["descricao", "apresentacao"], keep="first")
     _ordem_cats    = ler_categorias() + [""]
     _cats_presentes = [c for c in _ordem_cats if c in produtos_ativos["categoria"].values]
 else:

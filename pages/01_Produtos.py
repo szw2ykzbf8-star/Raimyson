@@ -3,7 +3,7 @@ import pandas as pd
 import datetime
 import io
 from modules.auth import requer_permissao
-from modules.google_sheets import ler_df, escrever_df, append_linha, atualizar_linha, ler_categorias, remover_linha
+from modules.google_sheets import ler_df, escrever_df, append_linha, atualizar_linha, ler_categorias, remover_linha, get_next_id
 
 usuario = requer_permissao("produtos")
 
@@ -248,7 +248,7 @@ with tab_novo:
                 "Verifique a lista de produtos antes de cadastrar novamente."
             )
         else:
-            novo_id = int(df["id"].max()) + 1 if not df.empty else 1
+            novo_id = get_next_id("produtos")
             append_linha("produtos", [
                 novo_id,
                 descricao.strip(),
@@ -405,7 +405,7 @@ with tab_import:
                 hide_index=True,
             )
             if st.button(f"✅ Importar {len(ok)} produto(s)", use_container_width=True):
-                proximo_id = int(df["id"].max()) + 1 if not df.empty else 1
+                proximo_id = get_next_id("produtos")
                 hoje = datetime.date.today().isoformat()
                 novas_linhas = []
                 for idx in ok:
