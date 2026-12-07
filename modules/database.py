@@ -72,6 +72,27 @@ def _criar_tabelas(engine):
                 params = {f"p{i}": v for i, v in enumerate(row)}
                 conn.execute(text(f'INSERT INTO "unidades_medida" ({cols_str}) VALUES ({placeholders})'), params)
 
+    # Fix duplicate produto IDs caused by lexicographic max() bug
+    with engine.begin() as conn:
+        dup_check = conn.execute(text(
+            'SELECT "id" FROM "produtos" GROUP BY "id" HAVING COUNT(*) > 1'
+        ))
+        dup_ids = [r[0] for r in dup_check.fetchall()]
+        for dup_id in dup_ids:
+            ctid_r = conn.execute(text(
+                'SELECT ctid::text FROM "produtos" WHERE "id" = :d '
+                'ORDER BY COALESCE("data_cadastro", \'\') OFFSET 1'
+            ), {"d": str(dup_id)})
+            extra_ctids = [r[0] for r in ctid_r.fetchall()]
+            for ct in extra_ctids:
+                max_r = conn.execute(text(
+                    'SELECT MAX(CAST("id" AS INTEGER)) FROM "produtos"'
+                ))
+                nid = (max_r.scalar() or 0) + 1
+                conn.execute(text(
+                    'UPDATE "produtos" SET "id" = :nid WHERE ctid::text = :ct'
+                ), {"nid": str(nid), "ct": ct})
+
     # Seed categorias when empty
     with engine.begin() as conn:
         r = conn.execute(text('SELECT COUNT(*) FROM "categorias"'))

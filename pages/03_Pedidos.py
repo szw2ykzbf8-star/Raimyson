@@ -105,7 +105,7 @@ def _renderizar_form_produtos(sufixo: str, qtds_pre: dict, mostrar_salvar: bool 
             continue
         cat_label = cat if cat else "Sem categoria"
         with st.expander(f"📦 {cat_label}", expanded=True):
-            for _, prod in grupo.iterrows():
+            for idx, prod in grupo.iterrows():
                 pid = str(prod["id"])
                 col1, col2 = st.columns([4, 1])
                 with col1:
@@ -125,7 +125,7 @@ def _renderizar_form_produtos(sufixo: str, qtds_pre: dict, mostrar_salvar: bool 
                         min_value=0.0,
                         step=0.5,
                         value=float(qtds_pre.get(pid, 0.0)),
-                        key=f"qtd_{pid}_{sufixo}",
+                        key=f"qtd_{idx}_{sufixo}",
                         label_visibility="collapsed",
                     )
                     if qtd > 0:
