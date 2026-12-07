@@ -392,7 +392,7 @@ with tab_abertas:
                     # Status por fornecedor + link
                     if not toks_cot.empty:
                         st.markdown("**Links e situação:**")
-                        for _, tr in toks_cot.iterrows():
+                        for tok_idx, tr in toks_cot.iterrows():
                             fid = _safe_int(tr["fornecedor_id"])
                             tok = str(tr["token"])
                             forn_row = (
@@ -407,10 +407,10 @@ with tab_abertas:
                             col_icon.markdown(f"{icone} **{nome_f}**")
                             col_link.code(link, language=None)
                             with col_wa:
-                                _wa_btn(nome_f, link, f"and_{cot_id}_{fid}")
+                                _wa_btn(nome_f, link, f"and_{cot_id}_{tok_idx}")
                             if respondeu:
                                 if col_btn.button(
-                                    "🔓 Liberar", key=f"liberar_{cot_id}_{fid}",
+                                    "🔓 Liberar", key=f"liberar_{cot_id}_{tok_idx}",
                                     help="Apaga a resposta atual e libera novo preenchimento",
                                     use_container_width=True,
                                 ):

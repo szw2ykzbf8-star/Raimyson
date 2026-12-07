@@ -93,6 +93,25 @@ def _criar_tabelas(engine):
                     'UPDATE "produtos" SET "id" = :nid WHERE ctid::text = :ct'
                 ), {"nid": str(nid), "ct": ct})
 
+    # Fix duplicate cotacao_tokens rows (same cotacao_id + fornecedor_id)
+    with engine.begin() as conn:
+        dup_check = conn.execute(text(
+            'SELECT "cotacao_id", "fornecedor_id" FROM "cotacao_tokens" '
+            'GROUP BY "cotacao_id", "fornecedor_id" HAVING COUNT(*) > 1'
+        ))
+        dup_pairs = [(r[0], r[1]) for r in dup_check.fetchall()]
+        for cot_id, forn_id in dup_pairs:
+            ctid_r = conn.execute(text(
+                'SELECT ctid::text FROM "cotacao_tokens" '
+                'WHERE "cotacao_id" = :c AND "fornecedor_id" = :f '
+                'ORDER BY ctid OFFSET 1'
+            ), {"c": str(cot_id), "f": str(forn_id)})
+            extra_ctids = [r[0] for r in ctid_r.fetchall()]
+            for ct in extra_ctids:
+                conn.execute(text(
+                    'DELETE FROM "cotacao_tokens" WHERE ctid::text = :ct'
+                ), {"ct": ct})
+
     # Seed categorias when empty
     with engine.begin() as conn:
         r = conn.execute(text('SELECT COUNT(*) FROM "categorias"'))
