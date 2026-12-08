@@ -5,7 +5,7 @@ import pandas as pd
 import datetime
 from zoneinfo import ZoneInfo
 from modules.auth import requer_permissao
-from modules.google_sheets import ler_df, escrever_df, get_sheet
+from modules.google_sheets import ler_df, escrever_df
 
 usuario = requer_permissao("configuracoes")
 
@@ -33,12 +33,21 @@ def _slugify(s: str) -> str:
     return "".join(c if c.isalnum() else "_" for c in s).strip("_")
 
 
+def _data_str(val):
+    try:
+        return str(val)[:10]
+    except Exception:
+        return "desconhecida"
+
+
 # ── Carregar dados ─────────────────────────────────────────────────────────────
 df_cotacoes     = ler_df("cotacoes")
 df_respostas    = ler_df("respostas")
 df_tokens       = ler_df("cotacao_tokens")
 df_fornecedores = ler_df("fornecedores")
 df_produtos     = ler_df("produtos")
+df_pedidos      = ler_df("pedidos")
+df_itens        = ler_df("itens_pedido")
 
 if df_cotacoes.empty:
     st.error("Nenhuma cotação encontrada.")
@@ -49,36 +58,13 @@ opcoes_cot = {
     _safe_int(r["id"]): str(r.get("nome") or f"Cotação #{r['id']}")
     for _, r in df_cotacoes.iterrows()
 }
-cot_label = st.selectbox(
+cot_id = st.selectbox(
     "Selecione a cotação com problema:",
     options=list(opcoes_cot.keys()),
     format_func=lambda x: f"#{x} — {opcoes_cot[x]}",
 )
-cot_id = cot_label
 
-if df_respostas.empty or "cotacao_id" not in df_respostas.columns:
-    st.info("Nenhuma resposta encontrada no banco.")
-    st.stop()
-
-respostas_cot = df_respostas[
-    df_respostas["cotacao_id"].apply(_safe_int) == cot_id
-].copy()
-
-if respostas_cot.empty:
-    st.info("Nenhuma resposta para esta cotação.")
-    st.stop()
-
-# ── Extrair data de cada resposta ──────────────────────────────────────────────
-def _data_resposta(val):
-    try:
-        s = str(val)[:10]  # "YYYY-MM-DD"
-        return s
-    except Exception:
-        return "desconhecida"
-
-respostas_cot["_data"] = respostas_cot["data_resposta"].apply(_data_resposta)
-
-# ── Mapa de nomes ──────────────────────────────────────────────────────────────
+# ── Mapas de nomes ─────────────────────────────────────────────────────────────
 forn_map = {}
 if not df_fornecedores.empty:
     for _, r in df_fornecedores.iterrows():
@@ -89,106 +75,161 @@ if not df_produtos.empty:
     for _, r in df_produtos.iterrows():
         prod_map[_safe_int(r["id"])] = str(r.get("descricao", f"#{r['id']}"))
 
-# ── Resumo por fornecedor e data ───────────────────────────────────────────────
-st.subheader(f"Respostas da cotação #{cot_id} — {opcoes_cot.get(cot_id, '')}")
+st.markdown("---")
 
-datas_disponiveis = sorted(respostas_cot["_data"].unique().tolist(), reverse=True)
-st.write(f"**Datas com respostas:** {', '.join(datas_disponiveis)}")
+# ══════════════════════════════════════════════════════════════════════════════
+# PARTE 1 — PEDIDOS (quantidades)
+# ══════════════════════════════════════════════════════════════════════════════
+st.subheader("1️⃣ Pedidos vinculados (quantidades)")
 
-fornecedores_cot = sorted(respostas_cot["fornecedor_id"].apply(_safe_int).unique().tolist())
+pedidos_cot = pd.DataFrame()
+if not df_pedidos.empty and "cotacao_id" in df_pedidos.columns:
+    pedidos_cot = df_pedidos[df_pedidos["cotacao_id"].apply(_safe_int) == cot_id].copy()
 
-for fid in fornecedores_cot:
-    nome_forn = forn_map.get(fid, f"Fornecedor #{fid}")
-    resps_forn = respostas_cot[respostas_cot["fornecedor_id"].apply(_safe_int) == fid]
+if pedidos_cot.empty:
+    st.info("Nenhum pedido vinculado a esta cotação.")
+else:
+    pedidos_cot["_data_criacao"] = pedidos_cot["data_criacao"].apply(_data_str)
+    datas_ped = sorted(pedidos_cot["_data_criacao"].unique().tolist(), reverse=True)
 
-    with st.expander(f"**{nome_forn}** — {len(resps_forn)} resposta(s)", expanded=True):
-        # Mostrar contagem por data
-        por_data = resps_forn.groupby("_data").size().reset_index(name="qtd")
-        st.dataframe(por_data.rename(columns={"_data": "Data", "qtd": "Qtd respostas"}),
-                     hide_index=True, use_container_width=True)
+    resumo_ped = pedidos_cot.groupby(["_data_criacao", "unidade"]).size().reset_index(name="qtd_pedidos")
+    st.dataframe(
+        resumo_ped.rename(columns={"_data_criacao": "Data criação", "unidade": "Unidade", "qtd_pedidos": "Pedidos"}),
+        hide_index=True, use_container_width=True,
+    )
 
-        # Selecionar data para MANTER
-        data_manter = st.selectbox(
-            f"Data a MANTER para {nome_forn}:",
-            options=sorted(resps_forn["_data"].unique().tolist(), reverse=True),
-            key=f"data_sel_{cot_id}_{fid}",
-        )
+    st.write(f"**Total de pedidos:** {len(pedidos_cot)} | **Datas:** {', '.join(datas_ped)}")
 
-        resps_manter  = resps_forn[resps_forn["_data"] == data_manter]
-        resps_deletar = resps_forn[resps_forn["_data"] != data_manter]
+    data_manter_ped = st.selectbox(
+        "Data de criação dos pedidos a MANTER (quantidades corretas):",
+        options=datas_ped,
+        key="data_ped_manter",
+        help="Selecione a data do Excel que você importou com as quantidades corretas (07/12).",
+    )
 
-        col1, col2 = st.columns(2)
-        col1.metric("Respostas que ficam", len(resps_manter))
-        col2.metric("Respostas que serão removidas", len(resps_deletar), delta_color="inverse")
+    peds_manter  = pedidos_cot[pedidos_cot["_data_criacao"] == data_manter_ped]
+    peds_remover = pedidos_cot[pedidos_cot["_data_criacao"] != data_manter_ped]
 
-        if not resps_deletar.empty:
-            st.caption(f"Produtos que serão removidos: {', '.join([prod_map.get(_safe_int(p), str(p)) for p in resps_deletar['produto_id'].tolist()])}")
+    col1, col2 = st.columns(2)
+    col1.metric("Pedidos que ficam", len(peds_manter))
+    col2.metric("Pedidos que serão desconectados", len(peds_remover))
 
-        # Botão de limpeza
-        btn_key = f"limpar_{cot_id}_{fid}"
-        if len(resps_deletar) > 0:
-            if st.button(f"🗑️ Remover respostas de outras datas para {nome_forn}",
-                         key=btn_key, type="primary"):
-                try:
-                    df_todas = ler_df("respostas")
-                    # Manter: todas as respostas que NÃO são deste fornecedor nesta cotação
-                    # + as respostas deste fornecedor que são da data selecionada
-                    ids_manter = set(resps_manter["id"].tolist())
-                    df_novo = df_todas[
-                        ~(
-                            (df_todas["cotacao_id"].apply(_safe_int) == cot_id) &
-                            (df_todas["fornecedor_id"].apply(_safe_int) == fid) &
-                            (~df_todas["id"].isin(ids_manter))
-                        )
-                    ].reset_index(drop=True)
-                    escrever_df("respostas", df_novo)
-                    st.cache_data.clear()
-                    st.success(f"✅ Respostas de outras datas removidas para {nome_forn}. Recarregando...")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Erro: {e}")
-        else:
-            st.success("✅ Este fornecedor já tem respostas apenas de uma data.")
+    if not peds_remover.empty:
+        unidades_remover = sorted(peds_remover["unidade"].unique().tolist())
+        st.caption(f"Unidades que serão desconectadas: {', '.join(unidades_remover)}")
+        st.info("Os pedidos removidos voltam para 'bloqueado' e podem ser usados em nova cotação.")
 
-        # Gerar .cotbkp para download
-        st.markdown("---")
-        st.caption("**Download .cotbkp** (backup das respostas mantidas)")
+        if st.button("🗑️ Desconectar pedidos de outras datas desta cotação",
+                     key="btn_limpar_peds", type="primary"):
+            try:
+                ids_remover = set(peds_remover["id"].tolist())
+                df_peds_upd = df_pedidos.copy()
+                mask = df_peds_upd["id"].isin(ids_remover)
+                df_peds_upd.loc[mask, "cotacao_id"] = ""
+                df_peds_upd.loc[mask, "status"]     = "bloqueado"
+                escrever_df("pedidos", df_peds_upd)
+                st.cache_data.clear()
+                st.success(f"✅ {len(ids_remover)} pedido(s) desconectado(s). Recarregando...")
+                st.rerun()
+            except Exception as e:
+                st.error(f"Erro: {e}")
+    else:
+        st.success("✅ Todos os pedidos desta cotação são da mesma data.")
 
-        # Buscar token deste fornecedor nesta cotação
-        token_str = ""
-        if not df_tokens.empty:
-            tok_rows = df_tokens[
-                (df_tokens["cotacao_id"].apply(_safe_int) == cot_id) &
-                (df_tokens["fornecedor_id"].apply(_safe_int) == fid)
-            ]
-            if not tok_rows.empty:
-                token_str = str(tok_rows.iloc[0]["token"])
+st.markdown("---")
 
-        itens_bkp = {}
-        for _, rr in resps_manter.iterrows():
-            pid = str(_safe_int(rr["produto_id"]))
-            itens_bkp[pid] = {
-                "status":            "Atende",
-                "preco":             float(rr.get("preco", 0)),
-                "tipo_embalagem":    str(rr.get("tipo_embalagem", "")),
-                "qtd_por_embalagem": float(rr.get("qtd_por_embalagem", 1)),
-                "marca":             str(rr.get("marca", "")),
-                "observacao":        str(rr.get("observacao", "")),
-            }
+# ══════════════════════════════════════════════════════════════════════════════
+# PARTE 2 — RESPOSTAS (preços dos fornecedores)
+# ══════════════════════════════════════════════════════════════════════════════
+st.subheader("2️⃣ Respostas dos fornecedores (preços)")
 
-        bkp_data = {
-            "cotacao_id":    cot_id,
-            "fornecedor_id": fid,
-            "token":         token_str,
-            "itens":         itens_bkp,
-        }
-        bkp_bytes = _encode_backup_unenc(bkp_data)
-        fname = f"cotacao_{cot_id}_{_slugify(nome_forn)}_{data_manter.replace('-','')}.cotbkp"
+respostas_cot = pd.DataFrame()
+if not df_respostas.empty and "cotacao_id" in df_respostas.columns:
+    respostas_cot = df_respostas[df_respostas["cotacao_id"].apply(_safe_int) == cot_id].copy()
 
-        st.download_button(
-            f"💾 Baixar .cotbkp — {nome_forn}",
-            data=bkp_bytes,
-            file_name=fname,
-            mime="application/octet-stream",
-            key=f"dl_{cot_id}_{fid}",
-        )
+if respostas_cot.empty:
+    st.info("Nenhuma resposta de fornecedor para esta cotação.")
+else:
+    respostas_cot["_data"] = respostas_cot["data_resposta"].apply(_data_str)
+    datas_resp = sorted(respostas_cot["_data"].unique().tolist(), reverse=True)
+    st.write(f"**Datas com respostas:** {', '.join(datas_resp)}")
+
+    fornecedores_cot = sorted(respostas_cot["fornecedor_id"].apply(_safe_int).unique().tolist())
+
+    for fid in fornecedores_cot:
+        nome_forn  = forn_map.get(fid, f"Fornecedor #{fid}")
+        resps_forn = respostas_cot[respostas_cot["fornecedor_id"].apply(_safe_int) == fid]
+
+        with st.expander(f"**{nome_forn}** — {len(resps_forn)} resposta(s)", expanded=True):
+            por_data = resps_forn.groupby("_data").size().reset_index(name="qtd")
+            st.dataframe(por_data.rename(columns={"_data": "Data", "qtd": "Qtd"}),
+                         hide_index=True, use_container_width=True)
+
+            data_manter = st.selectbox(
+                f"Data a MANTER para {nome_forn}:",
+                options=sorted(resps_forn["_data"].unique().tolist(), reverse=True),
+                key=f"data_sel_{cot_id}_{fid}",
+            )
+
+            resps_manter  = resps_forn[resps_forn["_data"] == data_manter]
+            resps_deletar = resps_forn[resps_forn["_data"] != data_manter]
+
+            col1, col2 = st.columns(2)
+            col1.metric("Respostas que ficam", len(resps_manter))
+            col2.metric("Respostas removidas", len(resps_deletar))
+
+            if len(resps_deletar) > 0:
+                if st.button(f"🗑️ Remover respostas de outras datas — {nome_forn}",
+                             key=f"limpar_{cot_id}_{fid}", type="primary"):
+                    try:
+                        df_todas  = ler_df("respostas")
+                        ids_manter = set(resps_manter["id"].tolist())
+                        df_novo = df_todas[
+                            ~(
+                                (df_todas["cotacao_id"].apply(_safe_int) == cot_id) &
+                                (df_todas["fornecedor_id"].apply(_safe_int) == fid) &
+                                (~df_todas["id"].isin(ids_manter))
+                            )
+                        ].reset_index(drop=True)
+                        escrever_df("respostas", df_novo)
+                        st.cache_data.clear()
+                        st.success(f"✅ Respostas antigas removidas para {nome_forn}. Recarregando...")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Erro: {e}")
+            else:
+                st.success("✅ Apenas uma data de resposta para este fornecedor.")
+
+            # Download .cotbkp
+            st.markdown("---")
+            token_str = ""
+            if not df_tokens.empty:
+                tok_rows = df_tokens[
+                    (df_tokens["cotacao_id"].apply(_safe_int) == cot_id) &
+                    (df_tokens["fornecedor_id"].apply(_safe_int) == fid)
+                ]
+                if not tok_rows.empty:
+                    token_str = str(tok_rows.iloc[0]["token"])
+
+            itens_bkp = {}
+            for _, rr in resps_manter.iterrows():
+                pid = str(_safe_int(rr["produto_id"]))
+                itens_bkp[pid] = {
+                    "status":            "Atende",
+                    "preco":             float(rr.get("preco", 0)),
+                    "tipo_embalagem":    str(rr.get("tipo_embalagem", "")),
+                    "qtd_por_embalagem": float(rr.get("qtd_por_embalagem", 1)),
+                    "marca":             str(rr.get("marca", "")),
+                    "observacao":        str(rr.get("observacao", "")),
+                }
+            bkp_bytes = _encode_backup_unenc({
+                "cotacao_id": cot_id, "fornecedor_id": fid,
+                "token": token_str, "itens": itens_bkp,
+            })
+            fname = f"cotacao_{cot_id}_{_slugify(nome_forn)}_{data_manter.replace('-','')}.cotbkp"
+            st.download_button(
+                f"💾 Baixar .cotbkp — {nome_forn}",
+                data=bkp_bytes, file_name=fname,
+                mime="application/octet-stream",
+                key=f"dl_{cot_id}_{fid}",
+            )
