@@ -286,7 +286,12 @@ with tab_ativa:
         df_pedidos[df_pedidos["cotacao_id"].apply(_safe_int) == cotacao_sel]
         if not df_pedidos.empty and "cotacao_id" in df_pedidos.columns else pd.DataFrame()
     )
-    unidades_cot = sorted(peds_cot["unidade"].unique().tolist()) if not peds_cot.empty else []
+    if not peds_cot.empty:
+        _ordem_unid = {nome: i for i, nome in enumerate(df_unidades["nome"].tolist())} if not df_unidades.empty else {}
+        _unids_raw  = peds_cot["unidade"].unique().tolist()
+        unidades_cot = sorted(_unids_raw, key=lambda u: _ordem_unid.get(u, 9999))
+    else:
+        unidades_cot = []
 
     # Produtos solicitados na cotação mas sem nenhuma proposta de fornecedor
     _prod_ids_sem_resp: set = set()

@@ -6,7 +6,7 @@ import pandas as pd
 import datetime
 from zoneinfo import ZoneInfo
 from modules.auth import requer_permissao
-from modules.google_sheets import ler_df, escrever_df, append_linha, get_sheet
+from modules.google_sheets import ler_df, escrever_df, append_linha, get_sheet, get_next_id
 from modules.cotacao_publica import gerar_token, _prazo_br, _agora_br, _decode_backup
 from config import TIPOS_EMBALAGEM, BASE_URL
 
@@ -241,7 +241,7 @@ with tab_nova:
             if not selecionados:
                 st.error("Selecione ao menos um fornecedor.")
             else:
-                novo_id = int(df_cotacoes["id"].max()) + 1 if not df_cotacoes.empty else 1
+                novo_id = get_next_id("cotacoes")
 
                 # Criar cotação
                 append_linha("cotacoes", [
@@ -250,10 +250,7 @@ with tab_nova:
                 ])
 
                 # Gerar token por fornecedor
-                tok_id = (
-                    int(df_tokens["id"].max()) + 1
-                    if not df_tokens.empty else 1
-                )
+                tok_id = get_next_id("cotacao_tokens")
                 token_rows = []
                 links = {}
                 for fid in selecionados:

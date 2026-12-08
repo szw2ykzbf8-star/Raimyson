@@ -27,7 +27,8 @@ df_itens    = ler_df("itens_pedido")
 perfil = usuario["perfil"]
 unidades_acesso = usuario["unidades_acesso"]
 if unidades_acesso == "todos":
-    unidades_disponiveis = ler_df("unidades")["nome"].tolist()
+    _df_un = ler_df("unidades")
+    unidades_disponiveis = _df_un[_df_un["ativo"].astype(str).str.lower() == "true"]["nome"].tolist()
 else:
     unidades_disponiveis = [u.strip() for u in str(unidades_acesso).split(",")]
 
