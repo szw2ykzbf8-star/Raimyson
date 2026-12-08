@@ -1188,8 +1188,7 @@ td{border:1px solid #ddd;padding:4px 6px;vertical-align:top}
                             _df_itens_compra = ler_df("itens_compra")
                             _mask = (
                                 (df_compras["cotacao_id"].apply(_safe_int) == cotacao_sel) &
-                                (df_compras["fornecedor_id"].apply(_safe_int) == fid) &
-                                (df_compras["pedido_gerado"].astype(str).str.lower().isin(["false", "0", ""]))
+                                (df_compras["fornecedor_id"].apply(_safe_int) == fid)
                             )
                             _cids_excluir = df_compras[_mask]["id"].apply(_safe_int).tolist()
                             if _cids_excluir:
