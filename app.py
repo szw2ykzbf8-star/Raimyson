@@ -149,6 +149,7 @@ if "configuracoes" in permissoes or "admin_sistema" in permissoes:
     sistema = []
     if "configuracoes" in permissoes:
         sistema.append(_pg("configuracoes"))
+        sistema.append(st.Page("pages/99_Recovery.py", title="Recuperação de Dados", icon="🔧"))
     if "admin_sistema" in permissoes:
         sistema.append(_pg("admin_sistema"))
     nav["Sistema"] = sistema
