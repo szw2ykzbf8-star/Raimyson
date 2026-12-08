@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from modules.auth import requer_permissao
 from modules.google_sheets import ler_df, escrever_df, get_sheet
 
-usuario = requer_permissao("admin")
+usuario = requer_permissao("configuracoes")
 
 st.title("🔧 Recuperação de Cotação")
 st.warning("⚠️ Ferramenta de recuperação de dados. Use com cuidado.")
