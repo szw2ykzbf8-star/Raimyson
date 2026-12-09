@@ -50,12 +50,8 @@ def _gravar_itens(itens: list[dict], hoteis_cnpj: dict, mapeamentos: dict):
             hotel = hoteis_cnpj.get(cnpj_dest, item["cnpj_destinatario"])
             map_key = (item["cnpj_emitente"], item["nfe_cprod"])
             produto_id = mapeamentos.get(map_key, {}).get("produto_id", "")
-            fator_str  = mapeamentos.get(map_key, {}).get("fator", "1")
-            try:
-                fator = float(fator_str) if fator_str else 1.0
-                vn = round(item["valor_unitario"] / fator, 6) if fator else item["valor_unitario"]
-            except Exception:
-                fator, vn = 1.0, item["valor_unitario"]
+            fator = 1.0
+            vn = item["valor_unitario"]
 
             conn.execute(_sql("""
                 INSERT INTO "nfe_itens"
@@ -219,18 +215,16 @@ with aba_mapeamento:
 
         for i, (_, row) in enumerate(nao_mapeados.iterrows()):
             with st.expander(f"🔍 {row['descricao_produto']} | {row['nome_emitente']} | {row['unidade_nf']}", expanded=i == 0):
-                col1, col2 = st.columns([3, 1])
-                with col1:
-                    sel = st.selectbox("Produto no cadastro", lista_prods,
-                                       key=f"map_prod_{i}_{row['nfe_cprod']}")
-                with col2:
-                    fator = st.number_input("Fator de conversão",
-                                            value=1.0, min_value=0.001, step=0.1,
-                                            help="Ex: caixa c/ 10 unidades → fator 10",
-                                            key=f"map_fat_{i}_{row['nfe_cprod']}")
-                if sel != "— selecione —" and st.button("💾 Salvar mapeamento", key=f"map_btn_{i}"):
+                sel = st.selectbox("Produto no cadastro", lista_prods,
+                                   key=f"map_prod_{i}_{row['nfe_cprod']}")
+                col_btn1, col_btn2 = st.columns(2)
+                with col_btn1:
+                    salvar = sel != "— selecione —" and st.button("💾 Salvar mapeamento", key=f"map_btn_{i}", use_container_width=True)
+                with col_btn2:
+                    ignorar = st.button("🚫 Ignorar este item", key=f"map_ign_{i}", use_container_width=True)
+
+                if salvar:
                     prod_id = opcoes_prods[sel]
-                    # Verifica se já existe mapeamento para atualizar
                     df_map = ler_df("nfe_mapeamento")
                     existe = df_map[
                         (df_map["fornecedor_id"].astype(str) == str(row["cnpj_emitente"])) &
@@ -238,24 +232,45 @@ with aba_mapeamento:
                     ]
                     if not existe.empty:
                         atualizar_linha("nfe_mapeamento", str(existe.iloc[0]["id"]),
-                                        {"produto_id": prod_id, "fator": str(fator)})
+                                        {"produto_id": prod_id, "fator": "1"})
                     else:
                         nid = get_next_id("nfe_mapeamento")
                         append_linha("nfe_mapeamento", [str(nid), row["cnpj_emitente"],
-                                                        row["nfe_cprod"], prod_id, str(fator)])
-                    # Atualiza retroativamente os itens já importados
+                                                        row["nfe_cprod"], prod_id, "1"])
                     engine = get_engine()
                     with engine.begin() as conn:
                         conn.execute(_sql("""
                             UPDATE "nfe_itens"
                                SET "produto_id" = :pid,
-                                   "fator"      = :fat,
-                                   "valor_normalizado" = CAST("valor_unitario" AS FLOAT) / :fat2
+                                   "fator" = '1',
+                                   "valor_normalizado" = CAST("valor_unitario" AS FLOAT)
                              WHERE "cnpj_emitente" = :ce AND "nfe_cprod" = :cp
-                        """), {"pid": prod_id, "fat": str(fator), "fat2": fator,
-                               "ce": row["cnpj_emitente"], "cp": row["nfe_cprod"]})
+                        """), {"pid": prod_id, "ce": row["cnpj_emitente"], "cp": row["nfe_cprod"]})
                     st.success("Mapeamento salvo e aplicado retroativamente.")
                     st.cache_data.clear()
+                    st.rerun()
+
+                if ignorar:
+                    df_map = ler_df("nfe_mapeamento")
+                    existe = df_map[
+                        (df_map["fornecedor_id"].astype(str) == str(row["cnpj_emitente"])) &
+                        (df_map["nfe_cprod"].astype(str) == str(row["nfe_cprod"]))
+                    ]
+                    if not existe.empty:
+                        atualizar_linha("nfe_mapeamento", str(existe.iloc[0]["id"]),
+                                        {"produto_id": "IGNORAR", "fator": "1"})
+                    else:
+                        nid = get_next_id("nfe_mapeamento")
+                        append_linha("nfe_mapeamento", [str(nid), row["cnpj_emitente"],
+                                                        row["nfe_cprod"], "IGNORAR", "1"])
+                    engine = get_engine()
+                    with engine.begin() as conn:
+                        conn.execute(_sql("""
+                            UPDATE "nfe_itens"
+                               SET "produto_id" = 'IGNORAR', "fator" = '1',
+                                   "valor_normalizado" = CAST("valor_unitario" AS FLOAT)
+                             WHERE "cnpj_emitente" = :ce AND "nfe_cprod" = :cp
+                        """), {"ce": row["cnpj_emitente"], "cp": row["nfe_cprod"]})
                     st.rerun()
 
 
@@ -270,8 +285,7 @@ with aba_abc:
         st.info("Nenhuma nota importada ainda.")
         st.stop()
 
-    df_map = df_nfe[df_nfe["produto_id"].astype(str).str.strip().notnull() &
-                    ~df_nfe["produto_id"].astype(str).str.strip().isin(["", "nan"])].copy()
+    df_map = df_nfe[~df_nfe["produto_id"].astype(str).str.strip().isin(["", "nan", "IGNORAR"])].copy()
     if df_map.empty:
         st.warning("Nenhum produto mapeado ainda. Faça o mapeamento primeiro.")
         st.stop()
@@ -342,8 +356,7 @@ with aba_precos:
     st.subheader("Evolução de Preço por Produto")
 
     df_nfe = _df_nfe_itens()
-    df_map = df_nfe[df_nfe["produto_id"].astype(str).str.strip().notnull() &
-                    ~df_nfe["produto_id"].astype(str).str.strip().isin(["", "nan"])].copy()
+    df_map = df_nfe[~df_nfe["produto_id"].astype(str).str.strip().isin(["", "nan", "IGNORAR"])].copy()
     if df_map.empty:
         st.info("Nenhum produto mapeado ainda.")
         st.stop()
@@ -406,8 +419,7 @@ with aba_ia:
     st.markdown("Selecione um ou mais produtos e receba uma análise detalhada de tendências e recomendações.")
 
     df_nfe = _df_nfe_itens()
-    df_map = df_nfe[df_nfe["produto_id"].astype(str).str.strip().notnull() &
-                    ~df_nfe["produto_id"].astype(str).str.strip().isin(["", "nan"])].copy()
+    df_map = df_nfe[~df_nfe["produto_id"].astype(str).str.strip().isin(["", "nan", "IGNORAR"])].copy()
     if df_map.empty:
         st.info("Nenhum produto mapeado ainda.")
         st.stop()
