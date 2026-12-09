@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 import datetime
 
 from modules.auth import requer_permissao
-from modules.google_sheets import ler_df, escrever_df, append_linha
+from modules.google_sheets import ler_df, escrever_df, append_linha, get_next_id
 
 usuario = requer_permissao("compra_avulsa")
 
@@ -379,8 +379,7 @@ if st.button(f"✅ Confirmar Compra Avulsa ({len(itens_para_salvar)} itens)", us
             with st.spinner("Buscando fornecedor na Receita Federal…"):
                 api_data = consultar_cnpj_api(cnpj_emit_digits)
 
-            df_f2 = ler_df("fornecedores")
-            novo_fid = int(df_f2["id"].max()) + 1 if not df_f2.empty else 1
+            novo_fid = get_next_id("fornecedores")
 
             if api_data:
                 tipo = api_data.get("descricao_tipo_de_logradouro", "") or ""
@@ -418,8 +417,7 @@ if st.button(f"✅ Confirmar Compra Avulsa ({len(itens_para_salvar)} itens)", us
             fid = novo_fid
 
         # 2. Create Compras record
-        df_c2 = ler_df("compras")
-        nova_compra_id = int(df_c2["id"].max()) + 1 if not df_c2.empty else 1
+        nova_compra_id = get_next_id("compras")
         append_linha("compras", [
             nova_compra_id,
             "",   # cotacao_id
@@ -434,11 +432,8 @@ if st.button(f"✅ Confirmar Compra Avulsa ({len(itens_para_salvar)} itens)", us
         ])
 
         # 3. Create ItensCompra + HistoricoPrecos records
-        df_ic = ler_df("itens_compra")
-        prox_ic = int(df_ic["id"].max()) + 1 if not df_ic.empty else 1
-
-        df_hp = ler_df("historico_precos")
-        prox_hp = int(df_hp["id"].max()) + 1 if not df_hp.empty else 1
+        prox_ic = get_next_id("itens_compra")
+        prox_hp = get_next_id("historico_precos")
 
         linhas_ic   = []
         linhas_hp   = []
@@ -474,8 +469,7 @@ if st.button(f"✅ Confirmar Compra Avulsa ({len(itens_para_salvar)} itens)", us
 
         # 4. Save new NF-e mappings
         if salvar_mapas and novos_mapas:
-            df_m2 = ler_df("nfe_mapeamento")
-            prox_m = int(df_m2["id"].max()) + 1 if not df_m2.empty else 1
+            prox_m = get_next_id("nfe_mapeamento")
             linhas_mapa = []
             for fid_m, cprod_m, pid_m in novos_mapas:
                 linhas_mapa.append([prox_m, fid_m, cprod_m, pid_m])

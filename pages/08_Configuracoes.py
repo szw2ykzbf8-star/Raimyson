@@ -159,7 +159,7 @@ with tab_unidades:
             if not nome_n.strip():
                 st.error("Nome é obrigatório.")
             else:
-                novo_id = int(df_unidades["id"].max()) + 1 if not df_unidades.empty else 1
+                novo_id = get_next_id("unidades")
                 append_linha("unidades", [
                     novo_id, nome_n.strip(), fantasia_n.strip(), cnpj_n.strip(),
                     cep_n.strip(), log_n.strip(), num_n.strip(), comp_n.strip(),
@@ -202,9 +202,10 @@ with tab_unidades_medida:
                         if not novo_sig.strip():
                             st.error("Sigla é obrigatória.")
                         else:
-                            df_um.at[i, "nome"] = novo_sig.strip()
-                            df_um.at[i, "descricao"] = nova_desc_edit.strip()
-                            escrever_df("unidades_medida", df_um)
+                            atualizar_linha("unidades_medida", str(row["id"]), {
+                                "nome": novo_sig.strip(),
+                                "descricao": nova_desc_edit.strip(),
+                            })
                             st.session_state["um_edit_v"][str(i)] = ev + 1
                             st.success("Atualizado!")
                             st.cache_data.clear()
@@ -214,15 +215,13 @@ with tab_unidades_medida:
                 st.markdown("&nbsp;")
                 btn_label = "❌ Inativar" if ativo_val else "✅ Ativar"
                 if st.button(btn_label, key=f"um_toggle_{i}", use_container_width=True):
-                    df_um.at[i, "ativo"] = str(not ativo_val)
-                    escrever_df("unidades_medida", df_um)
+                    atualizar_linha("unidades_medida", str(row["id"]), {"ativo": str(not ativo_val)})
                     st.cache_data.clear()
                     st.rerun()
                 if not eh_padrao:
                     st.markdown("---")
                     if st.button("🗑️ Excluir", key=f"um_del_{i}", use_container_width=True):
-                        df_um = df_um.drop(i).reset_index(drop=True)
-                        escrever_df("unidades_medida", df_um)
+                        remover_linha("unidades_medida", str(row["id"]))
                         st.cache_data.clear()
                         st.rerun()
 
@@ -243,7 +242,7 @@ with tab_unidades_medida:
             elif not df_um.empty and nova_sigla.strip().lower() in df_um["nome"].str.lower().tolist():
                 st.error(f"A sigla '{nova_sigla}' já existe.")
             else:
-                novo_id = int(df_um["id"].max()) + 1 if not df_um.empty else 1
+                novo_id = get_next_id("unidades_medida")
                 append_linha("unidades_medida", [novo_id, nova_sigla.strip(), nova_desc_um.strip(), "True"])
                 st.success(f"Unidade '{nova_sigla.strip()}' adicionada!")
                 st.session_state["um_form_v"] += 1
@@ -471,7 +470,7 @@ with tab_usuarios:
             elif not df_usuarios.empty and login_u.strip() in df_usuarios["login"].tolist():
                 st.error(f"O login '{login_u}' já existe.")
             else:
-                novo_id = int(df_usuarios["id"].max()) + 1 if not df_usuarios.empty else 1
+                novo_id = get_next_id("usuarios")
                 acesso_str = display_to_stored(acesso_u)
                 perm_str = "" if perfil_u == "admin" else _perm_keys_to_stored(novas_perm_u)
                 append_linha("usuarios", [

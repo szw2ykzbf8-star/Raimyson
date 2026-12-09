@@ -5,7 +5,7 @@ import urllib.parse
 import re
 import io
 from modules.auth import requer_permissao
-from modules.google_sheets import ler_df, escrever_df, get_sheet, atualizar_linha, get_next_id
+from modules.google_sheets import ler_df, escrever_df, get_sheet, atualizar_linha, append_linha, remover_linha, get_next_id
 
 usuario = requer_permissao("analise")
 
@@ -785,7 +785,16 @@ with tab_ativa:
                         df_itens_upd = pd.concat([df_itens_upd, pd.DataFrame([new_row])], ignore_index=True)
                         next_id += 1
         try:
-            escrever_df("itens_pedido", df_itens_upd)
+            # Persist individual changes to avoid overwriting concurrent edits
+            for _, row_it in df_itens_upd.iterrows():
+                rid = str(row_it.get("id", "")).strip()
+                if rid and rid != "nan":
+                    campos_it: dict = {"quantidade": str(row_it.get("quantidade", ""))}
+                    if "qtd_original" in df_itens_upd.columns:
+                        campos_it["qtd_original"] = str(row_it.get("qtd_original", ""))
+                    atualizar_linha("itens_pedido", rid, campos_it)
+                else:
+                    append_linha("itens_pedido", [row_it.get(c, "") for c in df_itens_upd.columns])
             return True, None
         except Exception as e:
             return False, str(e)
@@ -1197,10 +1206,10 @@ td{border:1px solid #ddd;padding:4px 6px;vertical-align:top}
                             )
                             _cids_excluir = df_compras[_mask]["id"].apply(_safe_int).tolist()
                             if _cids_excluir:
-                                df_compras_upd = df_compras[~df_compras["id"].apply(_safe_int).isin(_cids_excluir)].reset_index(drop=True)
-                                df_itens_upd   = _df_itens_compra[~_df_itens_compra["compra_id"].apply(_safe_int).isin(_cids_excluir)].reset_index(drop=True)
-                                escrever_df("compras", df_compras_upd)
-                                escrever_df("itens_compra", df_itens_upd)
+                                for _cid in _cids_excluir:
+                                    remover_linha("compras", str(_cid))
+                                for _, _ic_row in _df_itens_compra[_df_itens_compra["compra_id"].apply(_safe_int).isin(_cids_excluir)].iterrows():
+                                    remover_linha("itens_compra", str(_ic_row["id"]))
                             st.session_state.pop(f"{sk}_compra_done_{fid}", None)
                             st.session_state.pop(_unlock_key, None)
                             st.cache_data.clear()

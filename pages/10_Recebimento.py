@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 import datetime
 
 from modules.auth import requer_permissao
-from modules.google_sheets import ler_df, escrever_df, append_linha
+from modules.google_sheets import ler_df, escrever_df, append_linha, atualizar_linha, get_next_id
 
 usuario = requer_permissao("recebimento")
 
@@ -511,8 +511,7 @@ if st.button(f"✅ Confirmar Recebimento ({len(itens_para_salvar)} itens)", use_
     erros = []
     try:
         # 1. Gravar ItensRecebimento
-        df_ir = ler_df("itens_recebimento")
-        prox_id = int(df_ir["id"].max()) + 1 if not df_ir.empty else 1
+        prox_id = get_next_id("itens_recebimento")
         novas_ir = []
         novos_mapas = []
 
@@ -534,8 +533,7 @@ if st.button(f"✅ Confirmar Recebimento ({len(itens_para_salvar)} itens)", use_
 
         # 2. Salvar novos mapeamentos
         if salvar_mapas and novos_mapas:
-            df_m2 = ler_df("nfe_mapeamento")
-            prox_m = int(df_m2["id"].max()) + 1 if not df_m2.empty else 1
+            prox_m = get_next_id("nfe_mapeamento")
             linhas_mapa = []
             for i, pid, qtd_rec in itens_para_salvar:
                 item = nfe["itens"][i]
@@ -555,13 +553,11 @@ if st.button(f"✅ Confirmar Recebimento ({len(itens_para_salvar)} itens)", use_
         ].index
         if len(idx_c):
             ic = idx_c[0]
-            df_c2["nfe_chave"]          = df_c2["nfe_chave"].astype(object)
-            df_c2["nfe_numero"]         = df_c2["nfe_numero"].astype(object)
-            df_c2["status_recebimento"] = df_c2["status_recebimento"].astype(object)
-            df_c2.at[ic, "nfe_chave"]          = nfe["chave"]
-            df_c2.at[ic, "nfe_numero"]         = f"{nfe['numero']}/{nfe['serie']}"
-            df_c2.at[ic, "status_recebimento"] = status_rec
-            escrever_df("compras", df_c2)
+            atualizar_linha("compras", str(df_c2.at[ic, "id"]), {
+                "nfe_chave":          nfe["chave"],
+                "nfe_numero":         f"{nfe['numero']}/{nfe['serie']}",
+                "status_recebimento": status_rec,
+            })
 
     except Exception as e:
         erros.append(str(e))

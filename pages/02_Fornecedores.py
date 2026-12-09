@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import datetime
 from modules.auth import requer_permissao
-from modules.google_sheets import ler_df, escrever_df, append_linha
+from modules.google_sheets import ler_df, escrever_df, append_linha, get_next_id
 
 usuario = requer_permissao("fornecedores")
 
@@ -344,7 +344,7 @@ with tab_novo:
         if not razao_social.strip() or not cnpj_form.strip() or not nome_contato.strip():
             st.error("Razão Social, CNPJ e Nome do Contato são obrigatórios.")
         else:
-            novo_id = int(df["id"].max()) + 1 if not df.empty else 1
+            novo_id = get_next_id("fornecedores")
             append_linha("fornecedores", [
                 novo_id,
                 razao_social.strip(),

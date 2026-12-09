@@ -1,7 +1,11 @@
+import datetime
 import hashlib
 import streamlit as st
 import pandas as pd
-from modules.google_sheets import ler_df, escrever_df
+from zoneinfo import ZoneInfo
+from modules.google_sheets import ler_df, escrever_df, atualizar_linha
+
+_TZ_BR = ZoneInfo("America/Sao_Paulo")
 
 
 def hash_senha(senha: str) -> str:
@@ -23,12 +27,11 @@ def alterar_senha(login: str, nova_senha: str):
     idx = df[df["login"] == login].index
     if len(idx) == 0:
         return
-    i = idx[0]
-    df["senha_hash"] = df["senha_hash"].astype(object)
-    df["trocar_senha"] = df["trocar_senha"].astype(object)
-    df.at[i, "senha_hash"] = hash_senha(nova_senha)
-    df.at[i, "trocar_senha"] = "False"
-    escrever_df("usuarios", df)
+    uid = str(df.at[idx[0], "id"])
+    atualizar_linha("usuarios", uid, {
+        "senha_hash":  hash_senha(nova_senha),
+        "trocar_senha": "False",
+    })
 
 
 def _bool(v) -> bool:
@@ -94,6 +97,7 @@ def login_page():
                 usuario = autenticar(login, senha)
                 if usuario:
                     st.session_state["usuario"] = usuario
+                    st.session_state["login_at"] = datetime.datetime.now(_TZ_BR)
                     st.rerun()
                 else:
                     st.error("Usuário ou senha inválidos.")
@@ -145,6 +149,14 @@ def requer_perfil(perfis_permitidos: list):
 def requer_permissao(chave: str):
     """Verifica se o usuário tem a permissão individual para esta página."""
     usuario = requer_login()
+    _agora = datetime.datetime.now(_TZ_BR)
+    _login_at = st.session_state.get("login_at")
+    if _login_at is not None:
+        _login_br = _login_at.astimezone(_TZ_BR)
+        if _agora.hour >= 3 and _agora.date() > _login_br.date():
+            st.session_state.clear()
+            st.info("Sessão expirada. Faça login novamente.")
+            st.stop()
     if chave not in _get_permissoes(usuario):
         st.error("Você não tem permissão para acessar esta página.")
         st.stop()

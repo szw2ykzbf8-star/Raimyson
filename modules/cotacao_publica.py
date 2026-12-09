@@ -9,7 +9,7 @@ import pandas as pd
 import datetime
 from zoneinfo import ZoneInfo
 from sqlalchemy import text as _sql_text
-from modules.google_sheets import ler_df, append_linha
+from modules.google_sheets import ler_df, append_linha, get_next_id as _get_next_id
 from config import TIPOS_EMBALAGEM as _TIPOS_FALLBACK
 
 _TZ_BR = ZoneInfo("America/Sao_Paulo")
@@ -151,18 +151,19 @@ def mostrar_pagina_publica(token: str):
 
     st.title("💰 Cotação de Preços — H Hotéis")
 
-    # ── Validar token ─────────────────────────────────────────────────────────
-    df_tokens = ler_df("cotacao_tokens")
-    if df_tokens.empty:
-        st.error("Link inválido.")
-        st.stop()
-
-    tok_rows = df_tokens[df_tokens["token"].astype(str) == token]
-    if tok_rows.empty:
+    # ── Validar token (direto no banco, sem cache) ───────────────────────────
+    from modules.database import get_engine as _get_engine
+    _engine = _get_engine()
+    with _engine.connect() as _conn:
+        _tok_row = _conn.execute(
+            _sql_text('SELECT * FROM "cotacao_tokens" WHERE token = :t LIMIT 1'),
+            {"t": token},
+        ).fetchone()
+    if _tok_row is None:
         st.error("Link inválido. Verifique se o endereço está correto.")
         st.stop()
 
-    tok         = tok_rows.iloc[0]
+    tok         = dict(_tok_row._mapping)
     cotacao_id  = int(float(tok["cotacao_id"]))
     fornec_id   = int(float(tok["fornecedor_id"]))
 
@@ -458,8 +459,7 @@ def mostrar_pagina_publica(token: str):
                 st.error("⚠️ Verifique os campos obrigatórios marcados acima.")
             else:
                 try:
-                    df_resp2 = ler_df("respostas")
-                    prox_id  = int(df_resp2["id"].max()) + 1 if not df_resp2.empty else 1
+                    prox_id  = _get_next_id("respostas")
                     now_iso  = datetime.datetime.now().isoformat()
                     linhas   = []
                     for pid, c in campos.items():

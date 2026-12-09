@@ -264,13 +264,11 @@ with tab_nova:
                 get_sheet("cotacao_tokens").append_rows(token_rows)
 
                 # Atualizar pedidos: status → em_cotacao, cotacao_id
-                if not df_pedidos.empty:
-                    for _, ped in pedidos_bloqueados.iterrows():
-                        idx = df_pedidos[df_pedidos["id"] == ped["id"]].index[0]
-                        df_pedidos.at[idx, "status"] = "em_cotacao"
-                        if "cotacao_id" in df_pedidos.columns:
-                            df_pedidos.at[idx, "cotacao_id"] = str(novo_id)
-                    escrever_df("pedidos", df_pedidos)
+                for _, ped in pedidos_bloqueados.iterrows():
+                    atualizar_linha("pedidos", str(ped["id"]), {
+                        "status": "em_cotacao",
+                        "cotacao_id": str(novo_id),
+                    })
 
                 # Popular compras_diretas imediatamente (não depende de cotação)
                 if not df_produtos.empty and not df_itens.empty:

@@ -164,10 +164,22 @@ with tab_lista:
                         disabled=not confirmar_exclusao,
                         type="primary" if confirmar_exclusao else "secondary",
                     ):
-                        remover_linha("produtos", row["id"])
-                        st.success(f"Produto '{row['descricao']}' excluído.")
-                        st.cache_data.clear()
-                        st.rerun()
+                        pid_str = str(row["id"])
+                        df_it_chk   = ler_df("itens_pedido")
+                        df_resp_chk = ler_df("respostas")
+                        df_ic_chk   = ler_df("itens_compra")
+                        em_uso = (
+                            (not df_it_chk.empty and not df_it_chk[df_it_chk["produto_id"].astype(str) == pid_str].empty) or
+                            (not df_resp_chk.empty and not df_resp_chk[df_resp_chk["produto_id"].astype(str) == pid_str].empty) or
+                            (not df_ic_chk.empty and not df_ic_chk[df_ic_chk["produto_id"].astype(str) == pid_str].empty)
+                        )
+                        if em_uso:
+                            st.error("Este produto está em uso em pedidos, cotações ou compras e não pode ser excluído.")
+                        else:
+                            remover_linha("produtos", row["id"])
+                            st.success(f"Produto '{row['descricao']}' excluído.")
+                            st.cache_data.clear()
+                            st.rerun()
 
 with tab_novo:
     st.markdown("#### Cadastrar novo produto")
