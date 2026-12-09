@@ -6,8 +6,8 @@ usuario = requer_login()
 perfil  = usuario.get("perfil", "digitador")
 
 _PERFIL_PADRAO = {
-    "admin":     {"pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","configuracoes","comparativo_pedidos"},
-    "comprador": {"pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","comparativo_pedidos"},
+    "admin":     {"pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","configuracoes","comparativo_pedidos","curva_abc"},
+    "comprador": {"pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","comparativo_pedidos","curva_abc"},
     "digitador": {"pedidos","comparativo_pedidos"},
 }
 _perm_str = str(usuario.get("permissoes", "") or "").strip()
@@ -282,6 +282,7 @@ if "compra_avulsa" in perm: tabs_nomes.append("🧾 Compra Avulsa")
 if "produtos" in perm or "fornecedores" in perm: tabs_nomes.append("📦 Cadastros")
 if "relatorios"           in perm: tabs_nomes.append("📈 Relatórios")
 if "comparativo_pedidos"  in perm: tabs_nomes.append("📋 Comparativo de Pedidos")
+if "curva_abc"            in perm: tabs_nomes.append("📊 Curva ABC")
 if "configuracoes"        in perm: tabs_nomes.append("⚙️ Configurações")
 tabs_nomes.append("🔑 Minha Conta")
 
@@ -892,6 +893,61 @@ O sistema usa inteligência artificial para interpretar a nota e exibir a explic
 - Itens com diferença mas **sem nota** indicam ajuste de quantidade (ex: pedido mínimo) sem redirecionamento entre hotéis.
 - A função de anotação automática por IA requer a variável `ANTHROPIC_API_KEY` configurada no ambiente.
             """)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# CURVA ABC
+# ══════════════════════════════════════════════════════════════════════════════
+if "📊 Curva ABC" in ti:
+    with ti["📊 Curva ABC"]:
+        st.subheader("Curva ABC — Análise de Compras via NFe")
+        st.markdown("""
+O módulo **Curva ABC** analisa as compras reais dos hotéis diretamente pelas Notas Fiscais Eletrônicas (XMLs).
+Os dados vêm exclusivamente das NFs — independente do fluxo de cotação do sistema.
+
+### Como funciona
+1. Você exporta os XMLs das NFs de entrada no OMIE
+2. Joga os arquivos na pasta **NFe_Compras** no Google Drive (organizada por hotel)
+3. Clica em **Importar XMLs** no sistema — só as notas novas são processadas
+4. Os produtos aparecem para mapeamento e, depois, a Curva ABC é gerada automaticamente
+
+### Aba Importar XMLs
+- Clique em **Verificar XMLs novos no Drive** para checar o que há de novo
+- O sistema compara pelo nome do arquivo (chave de 44 dígitos da SEFAZ)
+- Apenas arquivos novos são baixados e processados — os já importados são ignorados
+- Suporta arquivos `.xml` individuais e `.zip` com múltiplos XMLs
+
+### Aba Mapeamento
+- Produtos das NFs que ainda não foram vinculados ao cadastro aparecem aqui
+- Para cada item: selecione o produto correspondente no cadastro e informe o **fator de conversão**
+- **Fator de conversão**: converte a unidade da NF para a unidade base do produto
+  - Ex: NF vem como "caixa com 10 unidades" → fator 10
+  - Ex: NF vem como "kg" e produto é por kg → fator 1
+- O mapeamento é salvo permanentemente — nas próximas importações é aplicado automaticamente
+
+### Aba Curva ABC
+- Produtos classificados por **valor total comprado** no período
+- **Classe A**: 80% do valor de compra (poucos produtos, alto impacto)
+- **Classe B**: 15% do valor
+- **Classe C**: 5% restantes
+- Filtros disponíveis: hotel, período (data inicial e final)
+
+### Aba Evolução de Preços
+- Selecione um produto para ver o histórico de preço ao longo do tempo
+- O preço exibido é **normalizado** — já considera o fator de conversão
+- Comparativo automático entre fornecedores com variação percentual
+
+### Aba Análise IA
+- Selecione até 10 produtos para análise automática
+- A IA analisa tendências, compara fornecedores e dá recomendações de negociação
+- A análise considera o histórico completo de preços normalizados
+
+### Dicas
+- Use XML (não DANFE/PDF) — o XML é o documento fiscal com todos os dados estruturados
+- No OMIE, exporte **XML** (não "XML invertido")
+- Organize os XMLs na pasta correta do hotel antes de importar
+- Faça a importação semanalmente para manter a análise atualizada
+        """)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

@@ -93,12 +93,13 @@ _PAGINAS_CONFIG = {
     "fornecedores": ("pages/02_Fornecedores.py", "Fornecedores",      "🏭"),
     "relatorios":          ("pages/07_Relatorios.py",          "Relatórios",             "📈"),
     "comparativo_pedidos": ("pages/14_Comparativo_Pedidos.py", "Comparativo de Pedidos", "📋"),
+    "curva_abc":           ("pages/15_Curva_ABC.py",           "Curva ABC",              "📊"),
     "configuracoes":       ("pages/08_Configuracoes.py",       "Configurações",          "⚙️"),
     "admin_sistema":       ("pages/13_Admin.py",               "Administração",          "🔧"),
 }
 _PERFIL_PADRAO = {
-    "admin":     ["pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","comparativo_pedidos","configuracoes","admin_sistema"],
-    "comprador": ["pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","comparativo_pedidos"],
+    "admin":     ["pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","comparativo_pedidos","curva_abc","configuracoes","admin_sistema"],
+    "comprador": ["pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","comparativo_pedidos","curva_abc"],
     "digitador": ["pedidos","comparativo_pedidos"],
 }
 
@@ -136,7 +137,7 @@ cadastros = [k for k in ["produtos","fornecedores"] if k in permissoes]
 if cadastros:
     nav["Cadastros"] = [_pg(k) for k in cadastros]
 
-analises = [k for k in ["relatorios", "comparativo_pedidos"] if k in permissoes]
+analises = [k for k in ["relatorios", "comparativo_pedidos", "curva_abc"] if k in permissoes]
 if analises:
     nav["Análises"] = [_pg(k) for k in analises]
 

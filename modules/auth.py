@@ -114,8 +114,8 @@ def login_page():
 
 
 _PERFIL_PADRAO_PERM = {
-    "admin":     {"pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","configuracoes","comparativo_pedidos"},
-    "comprador": {"pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","comparativo_pedidos"},
+    "admin":     {"pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","configuracoes","comparativo_pedidos","curva_abc"},
+    "comprador": {"pedidos","cotacoes","analise","ordem","recebimento","compra_avulsa","produtos","fornecedores","relatorios","comparativo_pedidos","curva_abc"},
     "digitador": {"pedidos","comparativo_pedidos"},
 }
 

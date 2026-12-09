@@ -19,7 +19,8 @@ COLUMNS = {
     "historico_precos":  ["id", "produto_id", "fornecedor_id", "cotacao_id", "preco", "tipo_embalagem", "qtd_por_embalagem", "preco_normalizado", "ganhou", "data"],
     "unidades_medida":   ["id", "nome", "descricao", "ativo"],
     "itens_recebimento": ["id", "compra_id", "produto_id", "qtd_pedida", "qtd_recebida"],
-    "nfe_mapeamento":    ["id", "fornecedor_id", "nfe_cprod", "produto_id"],
+    "nfe_mapeamento":    ["id", "fornecedor_id", "nfe_cprod", "produto_id", "fator"],
+    "nfe_itens":         ["id", "nfe_chave", "numero_item", "data_emissao", "cnpj_emitente", "nome_emitente", "cnpj_destinatario", "hotel", "numero_nf", "nfe_cprod", "descricao_produto", "ncm", "unidade_nf", "quantidade", "valor_unitario", "valor_total", "produto_id", "fator", "valor_normalizado"],
     "cotacao_tokens":    ["id", "cotacao_id", "fornecedor_id", "token"],
     "compras_diretas":   ["id", "cotacao_id", "produto_id", "unidade", "quantidade", "comprado"],
     "rascunhos":         ["token", "dados_json", "salvo_em"],
@@ -61,6 +62,7 @@ def _criar_tabelas(engine):
         conn.execute(text("ALTER TABLE \"pedidos\" ADD COLUMN IF NOT EXISTS \"data_edicao\" TEXT DEFAULT ''"))
         conn.execute(text("ALTER TABLE \"cotacoes\" ADD COLUMN IF NOT EXISTS \"observacoes_compra\" TEXT DEFAULT ''"))
         conn.execute(text("ALTER TABLE \"itens_pedido\" ADD COLUMN IF NOT EXISTS \"qtd_original\" TEXT DEFAULT ''"))
+        conn.execute(text("ALTER TABLE \"nfe_mapeamento\" ADD COLUMN IF NOT EXISTS \"fator\" TEXT DEFAULT '1'"))
 
     # Seed unidades_medida when empty
     with engine.begin() as conn:
