@@ -207,21 +207,48 @@ with aba_mapeamento:
     if nao_mapeados.empty:
         st.success("✅ Todos os produtos já estão mapeados!")
     else:
-        st.warning(f"**{len(nao_mapeados)}** combinação(ões) aguardando mapeamento.")
+        _ITENS_PAG = 20
+        total_pag = max(1, (len(nao_mapeados) + _ITENS_PAG - 1) // _ITENS_PAG)
+        if "mapeamento_pag" not in st.session_state:
+            st.session_state["mapeamento_pag"] = 0
+        pag = min(st.session_state["mapeamento_pag"], total_pag - 1)
+        st.session_state["mapeamento_pag"] = pag
+        inicio = pag * _ITENS_PAG
+        fim = min(inicio + _ITENS_PAG, len(nao_mapeados))
+
+        col_nav1, col_nav2, col_nav3 = st.columns([1, 3, 1])
+        with col_nav1:
+            if st.button("⬅️ Anterior", disabled=pag == 0, use_container_width=True):
+                st.session_state["mapeamento_pag"] -= 1
+                st.rerun()
+        with col_nav2:
+            st.markdown(
+                f"<div style='text-align:center; padding-top:6px'>"
+                f"<b>{len(nao_mapeados)}</b> pendentes &nbsp;·&nbsp; Página <b>{pag+1}</b> de <b>{total_pag}</b>"
+                f" &nbsp;(itens {inicio+1}–{fim})</div>",
+                unsafe_allow_html=True,
+            )
+        with col_nav3:
+            if st.button("Próximo ➡️", disabled=pag >= total_pag - 1, use_container_width=True):
+                st.session_state["mapeamento_pag"] += 1
+                st.rerun()
+
         df_prods = ler_df("produtos")
         opcoes_prods = {f"{r['descricao']} ({r.get('apresentacao','')})": str(r["id"])
                         for _, r in df_prods.iterrows() if str(r.get("ativo", "True")) == "True"}
         lista_prods  = ["— selecione —"] + list(opcoes_prods.keys())
 
-        for i, (_, row) in enumerate(nao_mapeados.iterrows()):
+        pagina_df = nao_mapeados.iloc[inicio:fim]
+        for i, (_, row) in enumerate(pagina_df.iterrows()):
+            idx = inicio + i
             with st.expander(f"🔍 {row['descricao_produto']} | {row['nome_emitente']} | {row['unidade_nf']}", expanded=i == 0):
                 sel = st.selectbox("Produto no cadastro", lista_prods,
-                                   key=f"map_prod_{i}_{row['nfe_cprod']}")
+                                   key=f"map_prod_{idx}_{row['nfe_cprod']}")
                 col_btn1, col_btn2 = st.columns(2)
                 with col_btn1:
-                    salvar = sel != "— selecione —" and st.button("💾 Salvar mapeamento", key=f"map_btn_{i}", use_container_width=True)
+                    salvar = sel != "— selecione —" and st.button("💾 Salvar mapeamento", key=f"map_btn_{idx}", use_container_width=True)
                 with col_btn2:
-                    ignorar = st.button("🚫 Ignorar este item", key=f"map_ign_{i}", use_container_width=True)
+                    ignorar = st.button("🚫 Ignorar este item", key=f"map_ign_{idx}", use_container_width=True)
 
                 if salvar:
                     prod_id = opcoes_prods[sel]
