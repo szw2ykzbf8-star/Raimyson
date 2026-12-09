@@ -3,6 +3,9 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import datetime
+import difflib
+import unicodedata
+import re
 from modules.auth import requer_permissao
 from modules.google_sheets import ler_df, append_linha, atualizar_linha, get_next_id
 from modules.database import get_engine
@@ -97,6 +100,31 @@ def _carregar_mapeamentos() -> dict:
         key = (str(r.get("fornecedor_id", "")), str(r.get("nfe_cprod", "")))
         result[key] = {"produto_id": str(r.get("produto_id", "")), "fator": str(r.get("fator", "1"))}
     return result
+
+
+def _normalizar_texto(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9 ]", "", s.lower()).strip()
+
+
+def _sugerir_produto(descricao_nfe: str, opcoes_prods: dict) -> tuple:
+    """Retorna (index_em_lista_prods, score) com index=0 se nenhuma sugestão boa."""
+    nfe_norm = _normalizar_texto(descricao_nfe)
+    nfe_palavras = set(nfe_norm.split())
+    melhor_idx, melhor_score = 0, 0.0
+    for i, nome_prod in enumerate(opcoes_prods.keys()):
+        prod_norm = _normalizar_texto(nome_prod)
+        prod_palavras = set(prod_norm.split())
+        # Jaccard sobre palavras
+        uniao = len(nfe_palavras | prod_palavras)
+        jaccard = len(nfe_palavras & prod_palavras) / uniao if uniao else 0
+        # SequenceMatcher nos textos completos
+        seq = difflib.SequenceMatcher(None, nfe_norm, prod_norm).ratio()
+        score = max(jaccard, seq)
+        if score > melhor_score:
+            melhor_score = score
+            melhor_idx = i + 1  # +1 pois lista_prods[0] = "— selecione —"
+    return (melhor_idx, melhor_score) if melhor_score >= 0.45 else (0, 0.0)
 
 
 def _df_nfe_itens() -> pd.DataFrame:
@@ -242,8 +270,12 @@ with aba_mapeamento:
         for i, (_, row) in enumerate(pagina_df.iterrows()):
             idx = inicio + i
             with st.expander(f"🔍 {row['descricao_produto']} | {row['nome_emitente']} | {row['unidade_nf']}", expanded=i == 0):
+                _idx_sug, _score_sug = _sugerir_produto(row["descricao_produto"], opcoes_prods)
                 sel = st.selectbox("Produto no cadastro", lista_prods,
+                                   index=_idx_sug,
                                    key=f"map_prod_{idx}_{row['nfe_cprod']}")
+                if _idx_sug > 0:
+                    st.caption(f"💡 Sugestão automática · {_score_sug:.0%} de similaridade")
                 col_btn1, col_btn2 = st.columns(2)
                 with col_btn1:
                     salvar = sel != "— selecione —" and st.button("💾 Salvar mapeamento", key=f"map_btn_{idx}", use_container_width=True)
