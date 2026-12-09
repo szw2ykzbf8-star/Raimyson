@@ -10,9 +10,15 @@ _SCOPES    = ["https://www.googleapis.com/auth/drive.readonly"]
 def _get_service():
     from google.oauth2 import service_account
     from googleapiclient.discovery import build
+    import json
 
-    cred_path = os.environ.get("GOOGLE_CREDENTIALS_PATH", "h-hoteis-compras-ab8bb9c498fc.json")
-    creds = service_account.Credentials.from_service_account_file(cred_path, scopes=_SCOPES)
+    json_str = os.environ.get("GOOGLE_CREDENTIALS_JSON", "")
+    if json_str:
+        info = json.loads(json_str)
+        creds = service_account.Credentials.from_service_account_info(info, scopes=_SCOPES)
+    else:
+        cred_path = os.environ.get("GOOGLE_CREDENTIALS_PATH", "h-hoteis-compras-ab8bb9c498fc.json")
+        creds = service_account.Credentials.from_service_account_file(cred_path, scopes=_SCOPES)
     return build("drive", "v3", credentials=creds, cache_discovery=False)
 
 
