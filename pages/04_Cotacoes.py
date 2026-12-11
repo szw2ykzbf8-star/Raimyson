@@ -6,7 +6,7 @@ import pandas as pd
 import datetime
 from zoneinfo import ZoneInfo
 from modules.auth import requer_permissao
-from modules.google_sheets import ler_df, escrever_df, append_linha, get_sheet, get_next_id
+from modules.google_sheets import ler_df, escrever_df, append_linha, atualizar_linha, get_sheet, get_next_id
 from modules.cotacao_publica import gerar_token, _prazo_br, _agora_br, _decode_backup
 from config import TIPOS_EMBALAGEM, BASE_URL
 
@@ -19,6 +19,8 @@ df_itens        = ler_df("itens_pedido")
 df_produtos     = ler_df("produtos")
 df_fornecedores = ler_df("fornecedores")
 df_cotacoes     = ler_df("cotacoes")
+if not df_cotacoes.empty:
+    df_cotacoes = df_cotacoes.drop_duplicates(subset=["id"], keep="last").reset_index(drop=True)
 df_respostas    = ler_df("respostas")
 df_tokens       = ler_df("cotacao_tokens")
 df_compras_dir  = ler_df("compras_diretas")
