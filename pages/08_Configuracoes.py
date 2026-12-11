@@ -493,6 +493,58 @@ with tab_backup:
         st.info("📊 **Banco de dados: Google Sheets**")
         st.caption("Configure DATABASE_URL no Railway para migrar para PostgreSQL.")
 
+    # ── Limpeza de dados duplicados ───────────────────────────────────────────
+    if _usando_pg:
+        st.markdown("---")
+        st.markdown("### Limpeza: Cotações duplicadas")
+        st.caption("Cotações com o mesmo nome criadas por erro — mantém a que tem mais registros associados.")
+
+        from modules.database import get_engine
+        from sqlalchemy import text as _sql_text
+
+        try:
+            with get_engine().connect() as _conn:
+                _dup_rows = _conn.execute(_sql_text("""
+                    SELECT c.id::text as id, c.nome, c.status, c.data_criacao,
+                           COALESCE(comp.n, 0) as n_compras,
+                           COALESCE(resp.n, 0) as n_respostas,
+                           COALESCE(ped.n, 0) as n_pedidos
+                    FROM cotacoes c
+                    LEFT JOIN (SELECT cotacao_id, COUNT(*) as n FROM compras GROUP BY cotacao_id) comp ON comp.cotacao_id = c.id::text
+                    LEFT JOIN (SELECT cotacao_id, COUNT(*) as n FROM respostas GROUP BY cotacao_id) resp ON resp.cotacao_id = c.id::text
+                    LEFT JOIN (SELECT cotacao_id, COUNT(*) as n FROM pedidos GROUP BY cotacao_id) ped ON ped.cotacao_id = c.id::text
+                    WHERE c.nome IN (
+                        SELECT nome FROM cotacoes GROUP BY nome HAVING COUNT(*) > 1
+                    )
+                    ORDER BY c.nome, (COALESCE(comp.n,0)+COALESCE(resp.n,0)+COALESCE(ped.n,0)) DESC, c.id
+                """)).fetchall()
+
+            if not _dup_rows:
+                st.success("✅ Nenhuma cotação duplicada encontrada.")
+            else:
+                import pandas as _pd_dup
+                _df_dup = _pd_dup.DataFrame([dict(r._mapping) for r in _dup_rows])
+                st.warning(f"⚠️ {len(_df_dup)} cotações com nome duplicado encontradas:")
+                st.dataframe(_df_dup[["id","nome","status","n_compras","n_respostas","n_pedidos"]], use_container_width=True, hide_index=True)
+                st.caption("A primeira linha de cada grupo tem mais dados — clique em Excluir na **segunda** (a órfã).")
+
+                for _, _row_dup in _df_dup.iterrows():
+                    _cid = str(_row_dup["id"])
+                    _total = int(_row_dup["n_compras"]) + int(_row_dup["n_respostas"]) + int(_row_dup["n_pedidos"])
+                    if st.button(
+                        f"🗑️ Excluir cotação ID={_cid} — {_row_dup['nome']} ({_total} registros)",
+                        key=f"dup_del_{_cid}",
+                    ):
+                        remover_linha("cotacao_tokens", _cid) if False else None  # cotacao_tokens usa cotacao_id não id
+                        with get_engine().begin() as _conn2:
+                            _conn2.execute(_sql_text("DELETE FROM cotacao_tokens WHERE cotacao_id = :cid"), {"cid": _cid})
+                            _conn2.execute(_sql_text("DELETE FROM cotacoes WHERE id::text = :cid"), {"cid": _cid})
+                        st.success(f"Cotação ID={_cid} excluída.")
+                        st.cache_data.clear()
+                        st.rerun()
+        except Exception as _e_dup:
+            st.error(f"Erro ao verificar duplicatas: {_e_dup}")
+
     # ── Backup PostgreSQL → Google Sheets ────────────────────────────────────
     if _usando_pg:
         st.markdown("---")
