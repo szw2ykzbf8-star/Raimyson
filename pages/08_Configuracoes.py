@@ -545,6 +545,46 @@ with tab_backup:
         except Exception as _e_dup:
             st.error(f"Erro ao verificar duplicatas: {_e_dup}")
 
+    # ── Limpeza: Pedidos bloqueados sem cotação ────────────────────────────────
+    if _usando_pg:
+        st.markdown("---")
+        st.markdown("### Limpeza: Pedidos bloqueados sem cotação")
+        st.caption("Pedidos com status 'bloqueado' e sem cotação associada — aparecem indefinidamente em 'Nova Cotação'. Causados pelo bug M-1 (import faltando).")
+
+        from modules.database import get_engine as _get_engine_p
+        from sqlalchemy import text as _sql_text_p
+
+        try:
+            with _get_engine_p().connect() as _conn_p:
+                _ped_rows = _conn_p.execute(_sql_text_p("""
+                    SELECT id::text as id, unidade, status,
+                           COALESCE(cotacao_id::text, '') as cotacao_id,
+                           data_criacao
+                    FROM pedidos
+                    WHERE status = 'bloqueado'
+                      AND (cotacao_id IS NULL OR TRIM(cotacao_id::text) = '' OR cotacao_id::text = '0')
+                    ORDER BY id::int
+                """)).fetchall()
+
+            if not _ped_rows:
+                st.success("✅ Nenhum pedido bloqueado órfão encontrado.")
+            else:
+                _df_ped_orph = pd.DataFrame([dict(r._mapping) for r in _ped_rows])
+                st.warning(f"⚠️ {len(_df_ped_orph)} pedido(s) bloqueado(s) sem cotação associada:")
+                st.dataframe(
+                    _df_ped_orph[["id", "unidade", "status", "cotacao_id", "data_criacao"]],
+                    use_container_width=True, hide_index=True,
+                )
+                st.caption("Marcar como 'concluido' os remove permanentemente da lista 'Nova Cotação'.")
+                if st.button("✅ Marcar TODOS como concluido", key="ped_orph_all", type="primary"):
+                    for _, _pr in _df_ped_orph.iterrows():
+                        atualizar_linha("pedidos", str(_pr["id"]), {"status": "concluido"})
+                    st.success(f"{len(_df_ped_orph)} pedido(s) marcado(s) como concluido.")
+                    st.cache_data.clear()
+                    st.rerun()
+        except Exception as _e_ped:
+            st.error(f"Erro ao verificar pedidos órfãos: {_e_ped}")
+
     # ── Backup PostgreSQL → Google Sheets ────────────────────────────────────
     if _usando_pg:
         st.markdown("---")

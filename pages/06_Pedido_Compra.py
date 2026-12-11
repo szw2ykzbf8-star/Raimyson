@@ -79,6 +79,10 @@ def _tentar_encerrar_cotacao(cot_id_chk, df_compras_all, df_cd_all):
     ).all()
     if compras_ok and cd_ok:
         atualizar_linha("cotacoes", str(cot_id_chk), {"status": "encerrada"})
+        df_peds = ler_df("pedidos")
+        if not df_peds.empty:
+            for _, ped_row in df_peds[df_peds["cotacao_id"].apply(_safe_int) == cot_id_chk].iterrows():
+                atualizar_linha("pedidos", str(ped_row["id"]), {"status": "concluido"})
 
 
 # ── Gerador de HTML (preview inline) ─────────────────────────────────────────
