@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 import datetime
 
 from modules.auth import requer_permissao
-from modules.google_sheets import ler_df, escrever_df, append_linha, get_next_id
+from modules.google_sheets import ler_df, append_linha, get_next_id
 
 usuario = requer_permissao("compra_avulsa")
 

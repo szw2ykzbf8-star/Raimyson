@@ -4,7 +4,7 @@ import pandas as pd
 import datetime
 import io
 from modules.auth import requer_permissao
-from modules.google_sheets import ler_df, escrever_df
+from modules.google_sheets import ler_df, atualizar_linha, remover_linha
 
 usuario = requer_permissao("ordem")
 st.title("🛒 Ordem de Compra")
@@ -78,11 +78,7 @@ def _tentar_encerrar_cotacao(cot_id_chk, df_compras_all, df_cd_all):
         lambda v: str(v).strip().lower() not in ("false", "0", "")
     ).all()
     if compras_ok and cd_ok:
-        df_cot_upd = ler_df("cotacoes")
-        idx_cot = df_cot_upd[df_cot_upd["id"].apply(_safe_int) == cot_id_chk].index
-        if len(idx_cot):
-            df_cot_upd.at[idx_cot[0], "status"] = "encerrada"
-            escrever_df("cotacoes", df_cot_upd)
+        atualizar_linha("cotacoes", str(cot_id_chk), {"status": "encerrada"})
 
 
 # ── Gerador de HTML (preview inline) ─────────────────────────────────────────
@@ -484,10 +480,7 @@ with tab_regular:
                 with col_env:
                     if st.button("✅ Enviado", key=f"env_{fid}", use_container_width=True):
                         for cid_env in todos_cids:
-                            idx = df_compras[df_compras["id"].apply(_safe_int) == cid_env].index
-                            if len(idx):
-                                df_compras.at[idx[0], "pedido_gerado"] = "True"
-                        escrever_df("compras", df_compras)
+                            atualizar_linha("compras", str(cid_env), {"pedido_gerado": "True"})
 
                         # Encerra cotação se todos os pedidos enviados e compras_diretas concluídas
                         cot_ids_forn = set(compras_forn["cotacao_id"].apply(_safe_int).unique()) - {0}
@@ -498,10 +491,11 @@ with tab_regular:
                         st.rerun()
                 with col_del:
                     if st.button("🗑️ Deletar pedido", key=f"del_{fid}", use_container_width=True):
-                        df_compras_upd = df_compras[~df_compras["id"].apply(_safe_int).isin(todos_cids)].reset_index(drop=True)
-                        df_itens_upd = df_itens_compra[~df_itens_compra["compra_id"].apply(_safe_int).isin(todos_cids)].reset_index(drop=True)
-                        escrever_df("compras", df_compras_upd)
-                        escrever_df("itens_compra", df_itens_upd)
+                        for cid_del in todos_cids:
+                            remover_linha("compras", str(cid_del))
+                        ids_itens = df_itens_compra[df_itens_compra["compra_id"].apply(_safe_int).isin(todos_cids)]["id"]
+                        for iid in ids_itens:
+                            remover_linha("itens_compra", str(iid))
                         st.cache_data.clear()
                         st.rerun()
 
@@ -566,15 +560,12 @@ with tab_direta:
                     if not ids_to_mark:
                         st.warning("Selecione pelo menos um item.")
                     else:
-                        df_cd_upd = ler_df("compras_diretas")
                         for rid in ids_to_mark:
-                            idx_cd = df_cd_upd[df_cd_upd["id"].astype(str) == rid].index
-                            if len(idx_cd):
-                                df_cd_upd.at[idx_cd[0], "comprado"] = "True"
-                                nova_qtd = st.session_state.get(f"cd_qtd_{rid}")
-                                if nova_qtd is not None:
-                                    df_cd_upd.at[idx_cd[0], "quantidade"] = str(nova_qtd)
-                        escrever_df("compras_diretas", df_cd_upd)
+                            campos = {"comprado": "True"}
+                            nova_qtd = st.session_state.get(f"cd_qtd_{rid}")
+                            if nova_qtd is not None:
+                                campos["quantidade"] = str(nova_qtd)
+                            atualizar_linha("compras_diretas", rid, campos)
 
                         # Encerra cotação se todos os pedidos e compras_diretas concluídos
                         for cot_id_chk in cot_ids_unid:

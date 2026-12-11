@@ -3,7 +3,7 @@ import pandas as pd
 import datetime
 import io
 from modules.auth import requer_permissao, hash_senha, validar_senha
-from modules.google_sheets import ler_df, escrever_df, append_linha, atualizar_linha
+from modules.google_sheets import ler_df, escrever_df, append_linha, atualizar_linha, remover_linha, get_next_id
 
 usuario = requer_permissao("configuracoes")
 
@@ -97,15 +97,13 @@ with tab_unidades:
                         if not v_nome.strip():
                             st.error("Nome é obrigatório.")
                         else:
-                            for col, val in [
-                                ("nome", v_nome.strip()), ("nome_fantasia", v_fantasia.strip()),
-                                ("cnpj", v_cnpj.strip()), ("cep", v_cep.strip()),
-                                ("logradouro", v_log.strip()), ("numero", v_num.strip()),
-                                ("complemento", v_comp.strip()), ("bairro", v_bairro.strip()),
-                                ("cidade", v_cid.strip()), ("estado", v_est.strip()),
-                            ]:
-                                df_unidades.at[i, col] = val
-                            escrever_df("unidades", df_unidades)
+                            atualizar_linha("unidades", str(row["id"]), {
+                                "nome": v_nome.strip(), "nome_fantasia": v_fantasia.strip(),
+                                "cnpj": v_cnpj.strip(), "cep": v_cep.strip(),
+                                "logradouro": v_log.strip(), "numero": v_num.strip(),
+                                "complemento": v_comp.strip(), "bairro": v_bairro.strip(),
+                                "cidade": v_cid.strip(), "estado": v_est.strip(),
+                            })
                             st.success("Unidade atualizada!")
                             st.cache_data.clear()
                             st.rerun()
@@ -114,14 +112,12 @@ with tab_unidades:
                 st.markdown("&nbsp;")
                 btn_ativo = "❌ Inativar" if ativo_val else "✅ Ativar"
                 if st.button(btn_ativo, key=f"und_toggle_{i}", use_container_width=True):
-                    df_unidades.at[i, "ativo"] = str(not ativo_val)
-                    escrever_df("unidades", df_unidades)
+                    atualizar_linha("unidades", str(row["id"]), {"ativo": str(not ativo_val)})
                     st.cache_data.clear()
                     st.rerun()
                 st.markdown("---")
                 if st.button("🗑️ Excluir", key=f"und_del_{i}", use_container_width=True):
-                    df_unidades = df_unidades.drop(i).reset_index(drop=True)
-                    escrever_df("unidades", df_unidades)
+                    remover_linha("unidades", str(row["id"]))
                     st.cache_data.clear()
                     st.rerun()
 
@@ -282,8 +278,7 @@ with tab_categorias:
                 with col_d:
                     st.markdown("&nbsp;")
                     if st.button("🗑️ Excluir", key=f"cat_del_{crow['id']}", use_container_width=True):
-                        df_cats_novo = df_cats[df_cats["id"].astype(str) != str(crow["id"])]
-                        escrever_df("categorias", df_cats_novo)
+                        remover_linha("categorias", str(crow["id"]))
                         st.success(f"Categoria '{crow['nome']}' excluída.")
                         st.cache_data.clear()
                         st.rerun()
@@ -392,12 +387,12 @@ with tab_usuarios:
                                 if checked or is_admin_perfil:
                                     novas_perm.append(chave)
                         if st.form_submit_button("💾 Salvar alterações", use_container_width=True):
-                            df_usuarios["permissoes"] = df_usuarios["permissoes"].astype(object)
-                            df_usuarios.at[i, "nome"] = novo_nome.strip()
-                            df_usuarios.at[i, "perfil"] = novo_perfil
-                            df_usuarios.at[i, "unidades_acesso"] = display_to_stored(novo_acesso)
-                            df_usuarios.at[i, "permissoes"] = "" if novo_perfil == "admin" else _perm_keys_to_stored(novas_perm)
-                            escrever_df("usuarios", df_usuarios)
+                            atualizar_linha("usuarios", str(row["id"]), {
+                                "nome": novo_nome.strip(),
+                                "perfil": novo_perfil,
+                                "unidades_acesso": display_to_stored(novo_acesso),
+                                "permissoes": "" if novo_perfil == "admin" else _perm_keys_to_stored(novas_perm),
+                            })
                             st.success("Usuário atualizado!")
                             st.cache_data.clear()
                             st.rerun()
@@ -406,8 +401,7 @@ with tab_usuarios:
                     st.markdown("&nbsp;")
                     btn_ativo = "❌ Inativar" if ativo_val else "✅ Ativar"
                     if st.button(btn_ativo, key=f"toggle_{i}", use_container_width=True):
-                        df_usuarios.at[i, "ativo"] = str(not ativo_val)
-                        escrever_df("usuarios", df_usuarios)
+                        atualizar_linha("usuarios", str(row["id"]), {"ativo": str(not ativo_val)})
                         st.cache_data.clear()
                         st.rerun()
 
@@ -424,9 +418,10 @@ with tab_usuarios:
                             elif nova_s != conf_s:
                                 st.error("Senhas não coincidem.")
                             else:
-                                df_usuarios.at[i, "senha_hash"] = hash_senha(nova_s)
-                                df_usuarios.at[i, "trocar_senha"] = "True"
-                                escrever_df("usuarios", df_usuarios)
+                                atualizar_linha("usuarios", str(row["id"]), {
+                                    "senha_hash": hash_senha(nova_s),
+                                    "trocar_senha": "True",
+                                })
                                 st.session_state["reset_v"][str(i)] = rv + 1
                                 st.success("Senha redefinida. Usuário deverá trocá-la no próximo login.")
                                 st.cache_data.clear()
