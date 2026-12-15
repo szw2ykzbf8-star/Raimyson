@@ -572,6 +572,10 @@ with tab_direta:
                             atualizar_linha("compras_diretas", rid, campos)
 
                         # Encerra cotação se todos os pedidos e compras_diretas concluídos
+                        df_cd_upd = df_compras_dir.copy()
+                        for _rid_upd in ids_to_mark:
+                            _m = df_cd_upd["id"].apply(lambda x: str(x) == _rid_upd)
+                            df_cd_upd.loc[_m, "comprado"] = "True"
                         for cot_id_chk in cot_ids_unid:
                             _tentar_encerrar_cotacao(cot_id_chk, df_compras, df_cd_upd)
 
