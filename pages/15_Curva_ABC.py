@@ -367,31 +367,89 @@ with aba_mapeamento:
                 st.session_state["ignorados_pag"] += 1
                 st.rerun()
 
+        # Carrega produtos uma vez para toda a seção de ignorados
+        _df_prods_ign = ler_df("produtos")
+        _opcoes_ign = {f"{r['descricao']} ({r.get('apresentacao','')})": str(r["id"])
+                       for _, r in _df_prods_ign.iterrows() if str(r.get("ativo", "True")) == "True"}
+        _lista_ign = ["— selecione —"] + list(_opcoes_ign.keys())
+
         for _ii, (_, _ign_row) in enumerate(ignorados.iloc[_ign_inicio:_ign_fim].iterrows()):
+            _item_idx = _ign_inicio + _ii
+            _expandido = st.session_state.get("reativando_idx") == _item_idx
+
             _c_desc, _c_btn = st.columns([4, 1])
             with _c_desc:
                 st.write(f"**{_ign_row['descricao_produto']}** · {_ign_row['nome_emitente']} · {_ign_row['unidade_nf']}")
             with _c_btn:
-                _rk = f"reativ_{_ign_inicio + _ii}"
-                if st.button("↩️ Reativar", key=_rk, use_container_width=True):
-                    _df_map_ig = ler_df("nfe_mapeamento")
-                    _ex_ig = _df_map_ig[
-                        (_df_map_ig["fornecedor_id"].astype(str) == str(_ign_row["cnpj_emitente"])) &
-                        (_df_map_ig["nfe_cprod"].astype(str) == str(_ign_row["nfe_cprod"]))
-                    ]
-                    if not _ex_ig.empty:
-                        atualizar_linha("nfe_mapeamento", str(_ex_ig.iloc[0]["id"]),
-                                        {"produto_id": "", "fator": "1"})
-                    with get_engine().begin() as _conn_ig:
-                        _conn_ig.execute(_sql("""
-                            UPDATE "nfe_itens"
-                               SET "produto_id" = NULL,
-                                   "valor_normalizado" = NULL
-                             WHERE "cnpj_emitente" = :ce AND "nfe_cprod" = :cp
-                        """), {"ce": _ign_row["cnpj_emitente"], "cp": _ign_row["nfe_cprod"]})
-                    st.success(f"'{_ign_row['descricao_produto']}' reativado.")
-                    st.cache_data.clear()
-                    st.rerun()
+                if not _expandido:
+                    if st.button("↩️ Reativar", key=f"reativ_{_item_idx}", use_container_width=True):
+                        st.session_state["reativando_idx"] = _item_idx
+                        st.rerun()
+                else:
+                    if st.button("✖ Cancelar", key=f"reativ_cancel_{_item_idx}", use_container_width=True):
+                        st.session_state.pop("reativando_idx", None)
+                        st.rerun()
+
+            if _expandido:
+                with st.container(border=True):
+                    _idx_sug, _score_sug = _sugerir_produto(_ign_row["descricao_produto"], _opcoes_ign)
+                    _sel = st.selectbox(
+                        "Qual produto corresponde?",
+                        _lista_ign,
+                        index=_idx_sug,
+                        key=f"reativ_sel_{_item_idx}",
+                    )
+                    if _idx_sug > 0:
+                        st.caption(f"💡 Sugestão automática · {_score_sug:.0%} de similaridade")
+                    _rb1, _rb2 = st.columns(2)
+                    with _rb1:
+                        _pode_salvar = _sel != "— selecione —"
+                        if st.button("💾 Salvar e mapear", key=f"reativ_salvar_{_item_idx}",
+                                     type="primary", disabled=not _pode_salvar, use_container_width=True):
+                            _prod_id = _opcoes_ign[_sel]
+                            _df_map_ig = ler_df("nfe_mapeamento")
+                            _ex_ig = _df_map_ig[
+                                (_df_map_ig["fornecedor_id"].astype(str) == str(_ign_row["cnpj_emitente"])) &
+                                (_df_map_ig["nfe_cprod"].astype(str) == str(_ign_row["nfe_cprod"]))
+                            ]
+                            if not _ex_ig.empty:
+                                atualizar_linha("nfe_mapeamento", str(_ex_ig.iloc[0]["id"]),
+                                                {"produto_id": _prod_id, "fator": "1"})
+                            else:
+                                _nid = get_next_id("nfe_mapeamento")
+                                append_linha("nfe_mapeamento", [str(_nid), _ign_row["cnpj_emitente"],
+                                                                _ign_row["nfe_cprod"], _prod_id, "1"])
+                            with get_engine().begin() as _conn_ig:
+                                _conn_ig.execute(_sql("""
+                                    UPDATE "nfe_itens"
+                                       SET "produto_id" = :pid, "fator" = '1',
+                                           "valor_normalizado" = CAST("valor_unitario" AS FLOAT)
+                                     WHERE "cnpj_emitente" = :ce AND "nfe_cprod" = :cp
+                                """), {"pid": _prod_id, "ce": _ign_row["cnpj_emitente"], "cp": _ign_row["nfe_cprod"]})
+                            st.session_state.pop("reativando_idx", None)
+                            st.success("Mapeamento salvo e aplicado retroativamente.")
+                            st.cache_data.clear()
+                            st.rerun()
+                    with _rb2:
+                        if st.button("↩️ Só reativar (sem mapear)", key=f"reativ_semmap_{_item_idx}",
+                                     use_container_width=True):
+                            _df_map_ig = ler_df("nfe_mapeamento")
+                            _ex_ig = _df_map_ig[
+                                (_df_map_ig["fornecedor_id"].astype(str) == str(_ign_row["cnpj_emitente"])) &
+                                (_df_map_ig["nfe_cprod"].astype(str) == str(_ign_row["nfe_cprod"]))
+                            ]
+                            if not _ex_ig.empty:
+                                atualizar_linha("nfe_mapeamento", str(_ex_ig.iloc[0]["id"]),
+                                                {"produto_id": "", "fator": "1"})
+                            with get_engine().begin() as _conn_ig:
+                                _conn_ig.execute(_sql("""
+                                    UPDATE "nfe_itens"
+                                       SET "produto_id" = NULL, "valor_normalizado" = NULL
+                                     WHERE "cnpj_emitente" = :ce AND "nfe_cprod" = :cp
+                                """), {"ce": _ign_row["cnpj_emitente"], "cp": _ign_row["nfe_cprod"]})
+                            st.session_state.pop("reativando_idx", None)
+                            st.cache_data.clear()
+                            st.rerun()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
