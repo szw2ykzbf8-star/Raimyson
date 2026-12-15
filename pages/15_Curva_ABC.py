@@ -8,6 +8,7 @@ import unicodedata
 import re
 from modules.auth import requer_permissao
 from modules.google_sheets import ler_df, append_linha, atualizar_linha, get_next_id
+from modules.produto_helpers import form_novo_produto
 from modules.database import get_engine
 from sqlalchemy import text as _sql
 
@@ -332,6 +333,9 @@ with aba_mapeamento:
                         """), {"ce": row["cnpj_emitente"], "cp": row["nfe_cprod"]})
                     st.rerun()
 
+                with st.expander("➕ Cadastrar novo produto"):
+                    form_novo_produto(f"abc_map_{idx}")
+
     # ── Itens ignorados ──────────────────────────────────────────────────────
     ignorados = df_nfe[df_nfe["produto_id"].astype(str).str.strip() == "IGNORAR"].copy()
     ignorados = ignorados.drop_duplicates(subset=["cnpj_emitente", "nfe_cprod"]).reset_index(drop=True)
@@ -450,6 +454,8 @@ with aba_mapeamento:
                             st.session_state.pop("reativando_idx", None)
                             st.cache_data.clear()
                             st.rerun()
+                    with st.expander("➕ Cadastrar novo produto"):
+                        form_novo_produto(f"abc_reativ_{_item_idx}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

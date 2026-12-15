@@ -4,6 +4,7 @@ import datetime
 import io
 from modules.auth import requer_permissao
 from modules.google_sheets import ler_df, escrever_df, append_linha, atualizar_linha, ler_categorias, remover_linha, get_next_id
+from modules.produto_helpers import form_novo_produto
 
 usuario = requer_permissao("produtos")
 
@@ -187,98 +188,7 @@ with tab_novo:
         "Separe o **nome** da **embalagem**: descrição é só o produto (ex: *Arroz*), "
         "apresentação é como ele é vendido (ex: *Pacote 5kg*)."
     )
-
-    if "prod_form_v" not in st.session_state:
-        st.session_state["prod_form_v"] = 0
-
-    with st.form(f"novo_produto_{st.session_state['prod_form_v']}"):
-        codigo = st.text_input(
-            "Código",
-            placeholder="Ex: 001, AROZ-5KG, 1023",
-            help="Código interno do produto. Usado para importar pedidos via relatório de estoque mínimo."
-        )
-        descricao = st.text_input(
-            "Descrição *",
-            placeholder="Ex: Arroz, Papel toalha, Detergente",
-            help="Nome do produto sem incluir embalagem ou quantidade"
-        )
-        apresentacao = st.text_input(
-            "Apresentação *",
-            placeholder="Ex: Pacote 5kg, Fardo c/6 pct, Caixa 12un",
-            help="Como o produto é normalmente vendido pelo fornecedor"
-        )
-        col1, col2 = st.columns(2)
-        with col1:
-            label_ub = st.selectbox(
-                "Unidade base (comparação de preço) *",
-                opcoes_unidade_base,
-                help="Unidade usada para normalizar e comparar preços entre fornecedores"
-            )
-            unidade_base = mapa_sigla.get(label_ub, label_ub)
-        with col2:
-            qtd_base_txt = st.text_input(
-                "Qtd da unidade base por apresentação *",
-                value="1",
-                help="Quantas unidades-base cabem na apresentação. Ex: 5 (pacote 5kg), 30 (fardo 6x5kg), 0.75 (garrafa 750ml), 269 (embalagem 269ml)"
-            )
-            try:
-                qtd_base = float(qtd_base_txt.replace(",", "."))
-                if qtd_base <= 0:
-                    raise ValueError
-                _qtd_base_ok = True
-            except ValueError:
-                qtd_base = None
-                _qtd_base_ok = False
-        observacao = st.text_input(
-            "Observação",
-            placeholder="Ex: Perecível. Preferir marca X.",
-            help="Informação extra visível apenas internamente"
-        )
-        categoria = st.selectbox(
-            "Categoria",
-            [""] + ler_categorias(),
-            help="Categoria do produto para organização das solicitações"
-        )
-        compra_direta = st.checkbox(
-            "Compra Direta (não cotacionar)",
-            value=False,
-            help="Marque se este produto é comprado diretamente sem passar por cotação. Será listado em Ordem de Compra na aba Compra Direta.",
-        )
-        salvar = st.form_submit_button("✅ Cadastrar Produto", use_container_width=True)
-
-    if salvar:
-        if not descricao.strip() or not apresentacao.strip():
-            st.error("Descrição e apresentação são obrigatórias.")
-        elif not _qtd_base_ok:
-            st.error("Qtd base inválida. Use número maior que zero (ex: 5, 0.75, 269).")
-        elif not df.empty and (
-            (df["descricao"].str.strip().str.lower() == descricao.strip().lower()) &
-            (df["apresentacao"].str.strip().str.lower() == apresentacao.strip().lower())
-        ).any():
-            st.error(
-                f"Já existe um produto com descrição '{descricao.strip()}' e apresentação '{apresentacao.strip()}'. "
-                "Verifique a lista de produtos antes de cadastrar novamente."
-            )
-        else:
-            novo_id = get_next_id("produtos")
-            append_linha("produtos", [
-                novo_id,
-                descricao.strip(),
-                apresentacao.strip(),
-                unidade_base,
-                qtd_base,
-                observacao.strip(),
-                "True",
-                datetime.date.today().isoformat(),
-                codigo.strip(),
-                str(compra_direta),
-                categoria,
-            ])
-            st.success(f"Produto '{descricao}' cadastrado com sucesso!")
-            st.session_state["prod_form_v"] += 1
-            st.session_state["force_refresh_produtos"] = True
-            st.cache_data.clear()
-            st.rerun()
+    form_novo_produto("01prod")
 
 with tab_import:
     st.markdown("#### Importar produtos via Excel")
