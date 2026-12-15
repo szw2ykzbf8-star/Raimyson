@@ -332,6 +332,67 @@ with aba_mapeamento:
                         """), {"ce": row["cnpj_emitente"], "cp": row["nfe_cprod"]})
                     st.rerun()
 
+    # ── Itens ignorados ──────────────────────────────────────────────────────
+    ignorados = df_nfe[df_nfe["produto_id"].astype(str).str.strip() == "IGNORAR"].copy()
+    ignorados = ignorados.drop_duplicates(subset=["cnpj_emitente", "nfe_cprod"]).reset_index(drop=True)
+
+    if not ignorados.empty:
+        st.markdown("---")
+        st.subheader(f"🚫 Itens ignorados ({len(ignorados)})")
+        st.caption("Itens marcados como 'Ignorar'. Clique em Reativar para colocá-los de volta na fila de mapeamento.")
+
+        _IGN_PAG = 20
+        _ign_total_pag = max(1, (len(ignorados) + _IGN_PAG - 1) // _IGN_PAG)
+        if "ignorados_pag" not in st.session_state:
+            st.session_state["ignorados_pag"] = 0
+        _ign_pag = min(st.session_state["ignorados_pag"], _ign_total_pag - 1)
+        st.session_state["ignorados_pag"] = _ign_pag
+        _ign_inicio = _ign_pag * _IGN_PAG
+        _ign_fim = min(_ign_inicio + _IGN_PAG, len(ignorados))
+
+        _ci1, _ci2, _ci3 = st.columns([1, 3, 1])
+        with _ci1:
+            if st.button("⬅️ Anterior", key="ign_prev", disabled=_ign_pag == 0, use_container_width=True):
+                st.session_state["ignorados_pag"] -= 1
+                st.rerun()
+        with _ci2:
+            st.markdown(
+                f"<div style='text-align:center;padding-top:6px'>"
+                f"Página <b>{_ign_pag+1}</b> de <b>{_ign_total_pag}</b>"
+                f" &nbsp;(itens {_ign_inicio+1}–{_ign_fim})</div>",
+                unsafe_allow_html=True,
+            )
+        with _ci3:
+            if st.button("Próximo ➡️", key="ign_next", disabled=_ign_pag >= _ign_total_pag - 1, use_container_width=True):
+                st.session_state["ignorados_pag"] += 1
+                st.rerun()
+
+        for _ii, (_, _ign_row) in enumerate(ignorados.iloc[_ign_inicio:_ign_fim].iterrows()):
+            _c_desc, _c_btn = st.columns([4, 1])
+            with _c_desc:
+                st.write(f"**{_ign_row['descricao_produto']}** · {_ign_row['nome_emitente']} · {_ign_row['unidade_nf']}")
+            with _c_btn:
+                _rk = f"reativ_{_ign_inicio + _ii}"
+                if st.button("↩️ Reativar", key=_rk, use_container_width=True):
+                    _df_map_ig = ler_df("nfe_mapeamento")
+                    _ex_ig = _df_map_ig[
+                        (_df_map_ig["fornecedor_id"].astype(str) == str(_ign_row["cnpj_emitente"])) &
+                        (_df_map_ig["nfe_cprod"].astype(str) == str(_ign_row["nfe_cprod"]))
+                    ]
+                    if not _ex_ig.empty:
+                        atualizar_linha("nfe_mapeamento", str(_ex_ig.iloc[0]["id"]),
+                                        {"produto_id": "", "fator": "1"})
+                    with get_engine().begin() as _conn_ig:
+                        _conn_ig.execute(_sql("""
+                            UPDATE "nfe_itens"
+                               SET "produto_id" = NULL,
+                                   "valor_normalizado" = NULL
+                             WHERE "cnpj_emitente" = :ce AND "nfe_cprod" = :cp
+                        """), {"ce": _ign_row["cnpj_emitente"], "cp": _ign_row["nfe_cprod"]})
+                    st.success(f"'{_ign_row['descricao_produto']}' reativado.")
+                    st.cache_data.clear()
+                    st.rerun()
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ABA 3 — CURVA ABC
