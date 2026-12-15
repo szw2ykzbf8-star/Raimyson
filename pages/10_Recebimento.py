@@ -96,6 +96,8 @@ for _, r in df_produtos.iterrows():
 map_lookup = {}  # (fornecedor_id, cprod_lower) -> produto_id
 if not df_mapeamento.empty:
     for _, r in df_mapeamento.iterrows():
+        if str(r["produto_id"]).strip().upper() == "IGNORAR":
+            continue
         key = (int(float(r["fornecedor_id"])), str(r["nfe_cprod"]).strip().lower())
         map_lookup[key] = int(float(r["produto_id"]))
 
