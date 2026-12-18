@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from modules.auth import requer_permissao
 from modules.google_sheets import ler_df, escrever_df, append_linha, atualizar_linha, get_sheet, get_next_id
 from modules.cotacao_publica import gerar_token, _prazo_br, _agora_br, _decode_backup
+from modules.cotacao_helpers import tentar_encerrar_cotacao
 from config import TIPOS_EMBALAGEM, BASE_URL
 
 usuario = requer_permissao("cotacoes")
@@ -24,6 +25,7 @@ if not df_cotacoes.empty:
 df_respostas    = ler_df("respostas")
 df_tokens       = ler_df("cotacao_tokens")
 df_compras_dir  = ler_df("compras_diretas")
+df_compras      = ler_df("compras")
 
 
 def _safe_int(v):
@@ -341,6 +343,10 @@ with tab_abertas:
 
             if status_cot == "em_compra":
                 status_label = "🔵 Em compra"
+                # Auto-fechar silenciosamente se todas as condições já estão cumpridas
+                if tentar_encerrar_cotacao(cot_id, df_compras, df_compras_dir):
+                    st.cache_data.clear()
+                    st.rerun()
             elif expirada:
                 status_label = "⏰ Expirada"
             else:

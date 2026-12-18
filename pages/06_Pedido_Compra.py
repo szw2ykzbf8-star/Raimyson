@@ -5,6 +5,7 @@ import datetime
 import io
 from modules.auth import requer_permissao
 from modules.google_sheets import ler_df, atualizar_linha, remover_linha
+from modules.cotacao_helpers import tentar_encerrar_cotacao
 
 usuario = requer_permissao("ordem")
 st.title("🛒 Ordem de Compra")
@@ -61,28 +62,6 @@ compras_pendentes = (
     if not df_compras.empty else pd.DataFrame()
 )
 
-
-def _tentar_encerrar_cotacao(cot_id_chk, df_compras_all, df_cd_all):
-    """Close cotação if all regular orders sent and all direct purchases done."""
-    mask_cot = df_compras_all["cotacao_id"].apply(_safe_int) == cot_id_chk
-    todas_compras = df_compras_all[mask_cot]
-    compras_ok = (
-        not todas_compras.empty and
-        todas_compras["pedido_gerado"].apply(
-            lambda v: str(v).strip().lower() not in ("false", "0", "")
-        ).all()
-    )
-    mask_cd = df_cd_all["cotacao_id"].apply(_safe_int) == cot_id_chk
-    todas_cd = df_cd_all[mask_cd]
-    cd_ok = todas_cd.empty or todas_cd["comprado"].apply(
-        lambda v: str(v).strip().lower() not in ("false", "0", "")
-    ).all()
-    if compras_ok and cd_ok:
-        atualizar_linha("cotacoes", str(cot_id_chk), {"status": "encerrada"})
-        df_peds = ler_df("pedidos")
-        if not df_peds.empty:
-            for _, ped_row in df_peds[df_peds["cotacao_id"].apply(_safe_int) == cot_id_chk].iterrows():
-                atualizar_linha("pedidos", str(ped_row["id"]), {"status": "concluido"})
 
 
 # ── Gerador de HTML (preview inline) ─────────────────────────────────────────
@@ -486,10 +465,18 @@ with tab_regular:
                         for cid_env in todos_cids:
                             atualizar_linha("compras", str(cid_env), {"pedido_gerado": "True"})
 
+                        # Atualiza cópia local para refletir o que foi salvo agora
+                        df_compras_upd = df_compras.copy()
+                        if not df_compras_upd.empty:
+                            for cid_upd in todos_cids:
+                                df_compras_upd.loc[
+                                    df_compras_upd["id"].apply(_safe_int) == cid_upd, "pedido_gerado"
+                                ] = "True"
+
                         # Encerra cotação se todos os pedidos enviados e compras_diretas concluídas
                         cot_ids_forn = set(compras_forn["cotacao_id"].apply(_safe_int).unique()) - {0}
                         for cot_id_chk in cot_ids_forn:
-                            _tentar_encerrar_cotacao(cot_id_chk, df_compras, df_compras_dir)
+                            tentar_encerrar_cotacao(cot_id_chk, df_compras_upd, df_compras_dir)
 
                         st.cache_data.clear()
                         st.rerun()
@@ -577,7 +564,7 @@ with tab_direta:
                             _m = df_cd_upd["id"].apply(lambda x: str(x) == _rid_upd)
                             df_cd_upd.loc[_m, "comprado"] = "True"
                         for cot_id_chk in cot_ids_unid:
-                            _tentar_encerrar_cotacao(cot_id_chk, df_compras, df_cd_upd)
+                            tentar_encerrar_cotacao(cot_id_chk, df_compras, df_cd_upd)
 
                         st.cache_data.clear()
                         st.rerun()
